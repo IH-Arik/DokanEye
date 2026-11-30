@@ -58,6 +58,7 @@ class Detector:
         self._stop = threading.Event()
         self._trails: dict[tuple[int, str], deque] = {}
         self._alert_until = 0.0
+        self._baskets: list[Box] = []
         self.thread = threading.Thread(target=self._run_forever, name="detector", daemon=True)
 
     # public
@@ -86,10 +87,15 @@ class Detector:
                 time.sleep(2)
 
     def _loop(self) -> None:
-        from dokaneye_ai.pose import ObjectDetector, PoseEstimator
+        from dokaneye_ai.pose import BasketDetector, ObjectDetector, PoseEstimator
 
         pose = PoseEstimator(self.s.pose_model, self.s.device)
         objects = ObjectDetector(self.s.object_model, self.s.device) if self.s.hand_check else None
+        baskets = (
+            BasketDetector(self.s.basket_model, self.s.basket_prompts, self.s.device)
+            if self.s.basket_detect
+            else None
+        )
         camera = Camera(self.s.camera_source)
         frame_no, fps_t, fps_n, last_push, last_replay = 0, time.time(), 0, 0.0, 0.0
         try:
@@ -105,9 +111,11 @@ class Detector:
                 if frame_no % self.s.process_every_n:
                     continue
                 people = pose.people(frame)
+                if baskets and frame_no % (self.s.basket_every_n * self.s.process_every_n) == 0:
+                    self._baskets = baskets.baskets(frame)  # baskets move slowly: every Nth frame is enough
                 if objects and people:
                     self.hand.observe(now, people, objects.objects(frame, people))
-                for d in self.rule.update(now, people):
+                for d in self.rule.update(now, people, self._baskets):
                     checked = self.hand.adjust(d) if objects else d
                     if checked is None:
                         log.info("theft vetoed: phone in the %s hand", d.wrist)
@@ -188,7 +196,10 @@ class Detector:
             cv2.putText(out, label, (x + 6, y + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
 
         rect(self.s.rule.shelf, BLUE, "SHELF")
-        rect(self.s.rule.basket, AMBER, "BASKET ZONE")
+        if self.s.rule.basket:
+            rect(self.s.rule.basket, AMBER, "BASKET ZONE")
+        for b in self._baskets:
+            rect(b, AMBER, "BASKET")
         for p in people:
             for area in pocket_areas(p.keypoints, self.s.rule.min_conf):
                 cv2.rectangle(out, px(area.x1, area.y1), px(area.x2, area.y2), GREY, 1)

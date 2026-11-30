@@ -131,3 +131,20 @@ def test_standing_still_at_pocket_is_still_theft(rule):
     for i in range(5):  # tiny sway, well under the limit
         out += rule.update((3 + i) / FPS, [walking(0.002 * (i % 2))])
     assert [d.kind for d in out] == ["theft"]
+
+
+def test_detected_basket_counts_as_normal_without_a_fixed_zone():
+    r = TheftRule(RuleConfig(shelf=SHELF))  # no fixed basket zone
+    carried = Box(0.47, 0.60, 0.55, 0.72)  # basket hanging at the hip, overlapping the pocket area
+    out = []
+    for i, pos in enumerate([AT_SHELF] * 3 + [(0.51, 0.58)] * 6):  # wrist drops just above the basket rim
+        out += r.update(i / FPS, [person(pos)], baskets=[carried])
+    assert [d.kind for d in out] == ["normal"]
+
+
+def test_without_basket_the_same_motion_is_theft():
+    r = TheftRule(RuleConfig(shelf=SHELF))
+    out = []
+    for i, pos in enumerate([AT_SHELF] * 3 + [(0.51, 0.58)] * 6):
+        out += r.update(i / FPS, [person(pos)])
+    assert [d.kind for d in out] == ["theft"]

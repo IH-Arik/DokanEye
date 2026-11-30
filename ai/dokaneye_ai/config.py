@@ -11,6 +11,10 @@ from dotenv import load_dotenv
 from dokaneye_ai.rules import Box, RuleConfig
 
 ROOT = Path(__file__).resolve().parents[1]  # the ai/ folder
+# YOLO-World is text-prompted: these phrases found the demo basket at 0.86 (a plain "plastic basket" did not)
+DEFAULT_PROMPTS = (
+    "shopping basket,red shopping basket,blue shopping basket,green shopping basket,shopping cart"
+)
 
 
 class ConfigError(RuntimeError):
@@ -27,6 +31,10 @@ class Settings:
     device: str
     process_every_n: int
     hand_check: bool
+    basket_detect: bool
+    basket_model: str
+    basket_prompts: tuple[str, ...]
+    basket_every_n: int
     rule: RuleConfig
     ai_host: str
     ai_port: int
@@ -52,12 +60,13 @@ def load_settings(env_file: Path | None = None) -> Settings:
     try:
         rule = RuleConfig(
             shelf=Box.parse(env("SHELF_AREA", "0.60,0.05,1.00,0.70")),
-            basket=Box.parse(env("BASKET_ZONE", "0.00,0.55,0.30,1.00")),
+            basket=Box.parse(env("BASKET_ZONE")) if env("BASKET_ZONE", "").strip() else None,
             carry_seconds=float(env("CARRY_SECONDS", "4")),
             pocket_frames=int(env("POCKET_FRAMES", "5")),
         )
         port = int(env("AI_PORT", "8100"))
         every_n = int(env("PROCESS_EVERY_N", "1"))
+        basket_every_n = max(1, int(env("BASKET_EVERY_N", "5")))
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
     if every_n < 1 or rule.pocket_frames < 1 or rule.carry_seconds <= 0:
@@ -71,6 +80,12 @@ def load_settings(env_file: Path | None = None) -> Settings:
         device=env("DEVICE", "auto"),
         process_every_n=every_n,
         hand_check=env("HAND_CHECK", "1") == "1",
+        basket_detect=env("BASKET_DETECT", "1") == "1",
+        basket_model=env("BASKET_MODEL", "yolov8s-worldv2.pt"),
+        basket_prompts=tuple(
+            s.strip() for s in env("BASKET_PROMPTS", DEFAULT_PROMPTS).split(",") if s.strip()
+        ),
+        basket_every_n=basket_every_n,
         rule=rule,
         ai_host=env("AI_HOST", "127.0.0.1"),
         ai_port=port,

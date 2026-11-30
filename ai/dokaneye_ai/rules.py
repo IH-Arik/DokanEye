@@ -6,6 +6,7 @@ See docs/IMPLEMENTATION.md section 4.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from statistics import mean
@@ -48,7 +49,7 @@ class Person:
 @dataclass(frozen=True)
 class RuleConfig:
     shelf: Box
-    basket: Box
+    basket: Box | None = None  # fixed basket zone (optional when baskets are detected)
     carry_seconds: float = 4.0
     pocket_frames: int = 5
     cooldown_seconds: float = 10.0
@@ -121,8 +122,12 @@ class TheftRule:
         self._wrists: dict[tuple[int, str], _WristState] = {}
         self._cooldown_until: dict[int, float] = {}
         self._last_seen: dict[int, float] = {}
+        self._baskets: list[Box] = []
 
-    def update(self, ts: float, people: list[Person]) -> list[Decision]:
+    def update(self, ts: float, people: list[Person], baskets: Sequence[Box] = ()) -> list[Decision]:
+        """`baskets`: basket boxes detected in this frame (frame fractions), on top of the fixed zone."""
+        # a hand dropping an item sits just above the basket rim, so reach up by half the basket height
+        self._baskets = [Box(b.x1, b.y1 - 0.5 * (b.y2 - b.y1), b.x2, b.y2) for b in baskets]
         decisions: list[Decision] = []
         for person in people:
             self._last_seen[person.track_id] = ts
@@ -165,7 +170,9 @@ class TheftRule:
             return None
 
         in_shelf = cfg.shelf.contains(wrist.x, wrist.y)
-        in_basket = cfg.basket.contains(wrist.x, wrist.y)
+        in_basket = bool(cfg.basket and cfg.basket.contains(wrist.x, wrist.y)) or any(
+            b.contains(wrist.x, wrist.y) for b in self._baskets
+        )
         in_pocket = any(p.contains(wrist.x, wrist.y) for p in pockets)
 
         if st.phase is Phase.IDLE:
