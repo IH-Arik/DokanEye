@@ -100,3 +100,34 @@ def test_box_parse_rejects_bad_input():
 
 def test_confidence_level():
     assert [confidence_level(s) for s in (0.3, 0.6, 0.9)] == ["low", "medium", "high"]
+
+
+def walking(dx, conf=0.9):
+    """Person shifted right by dx, right wrist kept at the right pocket."""
+    kp = {
+        "l_shoulder": Keypoint(0.40 + dx, 0.30, 0.9),
+        "r_shoulder": Keypoint(0.50 + dx, 0.30, 0.9),
+        "l_hip": Keypoint(0.42 + dx, 0.55, 0.9),
+        "r_hip": Keypoint(0.48 + dx, 0.55, 0.9),
+        "l_wrist": Keypoint(0.40 + dx, 0.50, 0.9),
+        "r_wrist": Keypoint(0.49 + dx, 0.58, conf),
+    }
+    return Person(1, kp)
+
+
+def test_walking_away_with_hand_by_hip_is_ignored(rule):
+    out = []
+    for i in range(3):
+        out += rule.update(i / FPS, [person(AT_SHELF)])
+    for i in range(8):  # body moves 0.02 per frame ≈ 0.16 of a 0.125 body size: clearly walking
+        out += rule.update((3 + i) / FPS, [walking(-0.02 * (i + 1))])
+    assert out == []
+
+
+def test_standing_still_at_pocket_is_still_theft(rule):
+    out = []
+    for i in range(3):
+        out += rule.update(i / FPS, [person(AT_SHELF)])
+    for i in range(5):  # tiny sway, well under the limit
+        out += rule.update((3 + i) / FPS, [walking(0.002 * (i % 2))])
+    assert [d.kind for d in out] == ["theft"]

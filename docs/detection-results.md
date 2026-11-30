@@ -39,3 +39,14 @@ The wrist was in the shelf area in 446 of 951 frames, so the rule had plenty of 
 1. Zones per camera are required; with the wrong shelf side nothing is detected.
 2. Pose works even at 240 px width.
 3. New false-alarm risk: an arm swinging by the hip while walking away shortly after touching the shelf. Planned fix: also require the person to be roughly still while the wrist stays in the pocket area.
+
+## 1 Dec — stand-still check added
+
+Rule change: while the wrist stays in the pocket area, the hips may move at most 0.35 × body size; otherwise it is treated as an arm swinging while walking.
+
+| Video | Before | After |
+|---|---|---|
+| 1 (bag concealment) | 2 thefts at 22.0 s, 37.3 s | 2 thefts at 22.0 s, 37.5 s — unchanged ✅ |
+| 2 (cereal shelf) | thefts at 1.9 s and 13.5 s | unchanged — at 13.5 s the hips barely move in those 5 frames (walking away from the camera looks small), so it may be the 9–10 s concealment detected late |
+
+Unit tests cover the walking case (no alert) and the standing case (alert).

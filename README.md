@@ -27,20 +27,35 @@ Camera ─► YOLO-pose (wrists, hips) ─► theft rule ─► alert + snapshot
 
 Live video never leaves the shop computer.
 
-## Run it
+## Repo layout
 
-Needs Python 3.11+, Docker, and a camera (webcam, phone camera app, or a video file).
+| Folder | What | Status |
+|---|---|---|
+| `ai/` | Python service: camera → YOLO-pose → theft rule → events, MJPEG stream on `127.0.0.1:8100` | ✅ |
+| `frontend/` | Vue 3 + TypeScript web app (runs on mock data until the backend is connected) | ✅ |
+| `backend/` | FastAPI: login, events API, WebSocket, MongoDB ([docs/API.md](docs/API.md)) | in progress |
+
+## Run the AI service
+
+Needs Python 3.11+ and a camera (webcam index, stream URL or video file).
 
 ```bash
-cp .env.example .env            # then fill in SECRET_KEY, OWNER_PASSWORD, MONGO_PASSWORD
-docker compose up -d            # MongoDB on 127.0.0.1:27017
 python -m venv .venv && .venv/Scripts/activate      # Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt && pip install -e .
-python scripts/seed_demo.py     # optional: 20 demo events
-python -m dokaneye              # http://127.0.0.1:5000 — log in with OWNER_USERNAME / OWNER_PASSWORD
+pip install -r ai/requirements.txt && pip install -e ai
+cp ai/.env.example ai/.env        # set SHELF_AREA / BASKET_ZONE for your camera view
+cd ai
+python -m dokaneye_ai --source path/to/video.mp4    # or omit --source to use CAMERA_SOURCE
 ```
 
-Generate secrets with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+- Live view with the overlay: http://127.0.0.1:8100/stream · status: `/status` · health: `/healthz`
+- Without a backend (`BACKEND_URL` empty) events go to `ai/data/events.jsonl` and snapshots to `ai/data/snapshots/`.
+
+## Run the frontend (demo data)
+
+```bash
+cd frontend && npm install && npm run dev     # http://127.0.0.1:5173 — demo login: owner / demo-password
+```
+
 Full deployment notes (env vars, ports, auto-start, cloud plan): [DEPLOY.md](DEPLOY.md).
 
 ### Camera source
@@ -51,17 +66,17 @@ Full deployment notes (env vars, ports, auto-start, cloud plan): [DEPLOY.md](DEP
 | `http://<phone-ip>:8080/video` | Android phone with an IP-camera app on the same Wi-Fi |
 | `data/clips/pocket_1.mp4` | A recorded clip (loops) |
 
-Adjust `SHELF_AREA` and `BASKET_ZONE` in `.env` (fractions of the frame, `x1,y1,x2,y2`) to match the camera view.
+Adjust `SHELF_AREA` and `BASKET_ZONE` in `ai/.env` (fractions of the frame, `x1,y1,x2,y2`) to match the camera view.
 
 ## Check the detection
 
 Record short clips named by what happens — `pocket_*.mp4`, `basket_*.mp4`, `other_*.mp4` — into `data/clips/`, then:
 
 ```bash
-python -m dokaneye.evaluate data/clips
+cd ai && python -m dokaneye_ai.evaluate ../data/clips     # or: pytest tests/test_clips.py -s
 ```
 
-It prints each clip's expected and detected result, confidence and FPS. Results: [docs/detection-results.md](docs/detection-results.md).
+It prints each clip's expected and detected result, confidence and FPS; the pytest version fails below 5/6 correct. Results: [docs/detection-results.md](docs/detection-results.md).
 
 ## Develop
 
@@ -69,17 +84,20 @@ It prints each clip's expected and detected result, confidence and FPS. Results:
 pip install -r requirements-dev.txt
 git config core.hooksPath scripts/hooks   # safety check before every commit and push
 ruff check . && ruff format --check .
-pytest
+pytest                       # repo scripts
+cd ai && pytest              # AI service
+cd frontend && npm run build # type-check + build
 ```
 
 | Path | What |
 |---|---|
-| `src/dokaneye/rules.py` | Theft rule — pure state machine, fully unit-tested |
-| `src/dokaneye/pose.py` | YOLO-pose wrapper (wrists, hips, shoulders) |
-| `src/dokaneye/detector.py` | Camera → pose → rule → overlay → events, with a watchdog |
-| `src/dokaneye/store.py` | MongoDB events and users; local queue if MongoDB is down |
-| `src/dokaneye/web/` | Flask app: login, live monitor, event log, event detail, `/healthz` |
-| `scripts/seed_demo.py` | 20 demo events |
+| `ai/dokaneye_ai/rules.py` | Layers 1–2: theft rule state machine (shelf → pocket / basket, stand-still check) |
+| `ai/dokaneye_ai/hand_check.py` | Layer 3: phone in hand vetoes, empty hand lowers confidence |
+| `ai/dokaneye_ai/pose.py` | YOLO-pose (wrists, hips) and wrist-crop object detector |
+| `ai/dokaneye_ai/detector.py` | Camera → pose → rule → hand check → events + overlay, with a watchdog |
+| `ai/dokaneye_ai/sink.py` | Events to local files or the backend; queue when the backend is down |
+| `ai/dokaneye_ai/server.py` | `/stream`, `/status`, `/healthz` on 127.0.0.1:8100 |
+| `frontend/src/` | Vue views, API client (`api/http.ts`) and mock (`api/mock.ts`) |
 | `scripts/check_repo_safety.py` | Blocks auto-run editor tasks, hidden code and committed secrets |
 
 ## Design

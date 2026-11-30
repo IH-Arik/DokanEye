@@ -55,6 +55,7 @@ class RuleConfig:
     min_conf: float = 0.4
     lost_frames: int = 5
     forget_seconds: float = 10.0
+    max_body_move: float = 0.35  # hips may move this much (× body size) while the hand is at the pocket
 
 
 @dataclass(frozen=True)
@@ -77,11 +78,13 @@ class _WristState:
     phase: Phase = Phase.IDLE
     reached_at: float = 0.0
     pocket_confs: list[float] = field(default_factory=list)
+    pocket_hip: tuple[float, float] | None = None
     missing: int = 0
 
     def reset(self) -> None:
         self.phase = Phase.IDLE
         self.pocket_confs = []
+        self.pocket_hip = None
 
 
 def confidence_level(score: float) -> str:
@@ -90,17 +93,21 @@ def confidence_level(score: float) -> str:
     return "medium" if score < 0.75 else "high"
 
 
-def pocket_areas(kp: dict[str, Keypoint], min_conf: float) -> list[Box]:
-    """A box around each visible hip, scaled to body size so it moves with the person."""
+def body_frame(kp: dict[str, Keypoint], min_conf: float) -> tuple[list[Keypoint], float]:
+    """Visible hips and the body size (frame fraction) used to scale pocket areas and movement."""
     hips = [kp[k] for k in ("l_hip", "r_hip") if k in kp and kp[k].conf >= min_conf]
-    if not hips:
-        return []
     shoulders = [kp[k] for k in ("l_shoulder", "r_shoulder") if k in kp and kp[k].conf >= min_conf]
     scale = 0.08  # fallback when shoulders are hidden
-    if shoulders:
+    if hips and shoulders:
         width = abs(shoulders[0].x - shoulders[-1].x)
         torso = abs(mean(s.y for s in shoulders) - mean(h.y for h in hips))
         scale = max(width, 0.5 * torso)  # side-on: shoulders overlap, torso still gives size
+    return hips, scale
+
+
+def pocket_areas(kp: dict[str, Keypoint], min_conf: float) -> list[Box]:
+    """A box around each visible hip, scaled to body size so it moves with the person."""
+    hips, scale = body_frame(kp, min_conf)
     # The wrist keypoint sits above the palm, so a hand going into a front pocket shows the wrist at or just
     # above the hip; an arm hanging by the side puts it well below, so the box reaches up more than down.
     return [Box(h.x - 0.45 * scale, h.y - 0.7 * scale, h.x + 0.45 * scale, h.y + 0.35 * scale) for h in hips]
@@ -120,8 +127,10 @@ class TheftRule:
         for person in people:
             self._last_seen[person.track_id] = ts
             pockets = pocket_areas(person.keypoints, self.config.min_conf)
+            hips, scale = body_frame(person.keypoints, self.config.min_conf)
+            hip = (mean(h.x for h in hips), mean(h.y for h in hips)) if hips else None
             for side in WRISTS:
-                decision = self._step(ts, person, side, pockets)
+                decision = self._step(ts, person, side, pockets, hip, scale)
                 if decision:
                     decisions.append(decision)
                     self._cooldown_until[person.track_id] = ts + self.config.cooldown_seconds
@@ -134,7 +143,15 @@ class TheftRule:
     def _state(self, track_id: int, side: str) -> _WristState:
         return self._wrists.setdefault((track_id, side), _WristState())
 
-    def _step(self, ts: float, person: Person, side: str, pockets: list[Box]) -> Decision | None:
+    def _step(
+        self,
+        ts: float,
+        person: Person,
+        side: str,
+        pockets: list[Box],
+        hip: tuple[float, float] | None,
+        scale: float,
+    ) -> Decision | None:
         cfg = self.config
         st = self._state(person.track_id, side)
         wrist = person.keypoints.get(f"{side[0]}_wrist")
@@ -157,7 +174,7 @@ class TheftRule:
             return None
 
         if in_shelf:  # still at the shelf: keep waiting, refresh the timer
-            st.phase, st.reached_at, st.pocket_confs = Phase.REACHED, ts, []
+            st.phase, st.reached_at, st.pocket_confs, st.pocket_hip = Phase.REACHED, ts, [], None
             return None
         if in_basket:  # basket wins over pocket: benefit of the doubt
             return Decision("normal", person.track_id, side, ts, round(wrist.conf, 2))
@@ -167,10 +184,15 @@ class TheftRule:
         if in_pocket:
             st.phase = Phase.POCKET
             st.pocket_confs.append(wrist.conf)
-            if len(st.pocket_confs) >= cfg.pocket_frames:
-                return Decision("theft", person.track_id, side, ts, round(mean(st.pocket_confs), 2))
-            return None
-        st.phase, st.pocket_confs = Phase.REACHED, []  # left the pocket area early
+            st.pocket_hip = st.pocket_hip or hip
+            if len(st.pocket_confs) < cfg.pocket_frames:
+                return None
+            if hip and st.pocket_hip and _moved(st.pocket_hip, hip) > cfg.max_body_move * scale:
+                # walking: an arm swinging past the hip, not a hand held at the pocket
+                st.pocket_confs, st.pocket_hip = [], hip
+                return None
+            return Decision("theft", person.track_id, side, ts, round(mean(st.pocket_confs), 2))
+        st.phase, st.pocket_confs, st.pocket_hip = Phase.REACHED, [], None  # left the pocket area early
         return None
 
     def _forget(self, ts: float) -> None:
@@ -180,3 +202,7 @@ class TheftRule:
             self._cooldown_until.pop(t, None)
             for s in WRISTS:
                 self._wrists.pop((t, s), None)
+
+
+def _moved(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
