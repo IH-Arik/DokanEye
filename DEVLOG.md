@@ -27,4 +27,4 @@ One entry per roadblock.
 ### 1 Dec — No webcam on the build PC
 - **Roadblock:** OpenCV found no camera on this desktop.
 - **I tried:** Probed indexes 0–2 with DirectShow, Media Foundation and the default backend.
-- **I fixed it by:** Making `CAMERA_SOURCE` accept a stream URL or a video file, testing the full app on a video, and using a phone as the camera for the live demo.
+- **I fixed it by:** Making `CAMERA_SOURCE` accept a stream URL or a video file, testing the full app on a video. Next: a phone as the camera for the clips and the live demo.
