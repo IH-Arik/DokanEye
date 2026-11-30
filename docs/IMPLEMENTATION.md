@@ -129,3 +129,20 @@ Each step ends with a small commit. Roadblocks go into `DEVLOG.md` as they happe
 ## 10. Not today
 
 Multi-camera, RTSP/DVR, phone app, push/email/SMS, hand-holding check, action model, EC2/S3 deployment (described in `PLAN.md` and `DEPLOY.md` only).
+
+## 11. Production readiness (added after review)
+
+| Area | What v0.1 does |
+|---|---|
+| Server | `waitress` WSGI server, not the Flask dev server |
+| Config | `.env` validated at startup; missing `SECRET_KEY` / owner password / Mongo URI stops the app with a clear message; no defaults for secrets |
+| Reliability | Camera reconnect with backoff; detector thread watchdog restarts the loop; if MongoDB is down, events go to `data/queue.jsonl` and are replayed when it is back |
+| Security | MongoDB with a user and password, bound to `127.0.0.1` only; security headers (CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options`); 30-minute session timeout |
+| Observability | Rotating log file `logs/dokaneye.log`; `GET /healthz` (camera, MongoDB, FPS, age of last frame); "camera offline" banner in the UI |
+| Accuracy | Clip regression test: recorded clips with expected decisions run in `pytest` (skipped in CI when clips are absent) |
+| CI | GitHub Actions runs the safety check, `ruff check`, `ruff format --check` and `pytest` |
+| Performance | Process every Nth frame (configurable), warm the model up at start, GPU if available else CPU, frame queue of size 1 |
+| Release | Pinned `requirements.txt`, `CHANGELOG.md`, git tag `v0.1.0` |
+| Deploy | `DEPLOY.md`: run commands, env vars, ports, MongoDB, auto-start (NSSM on Windows, systemd on Linux), EC2 plan |
+
+Later (v1): app Docker image, snapshot retention job, service install script, metrics dashboard, face blur.
