@@ -1,0 +1,96 @@
+import pytest
+
+from dokaneye.rules import Box, Keypoint, Person, RuleConfig, TheftRule, confidence_level, pocket_areas
+
+SHELF = Box(0.60, 0.05, 1.00, 0.70)
+BASKET = Box(0.00, 0.55, 0.30, 1.00)
+
+AT_SHELF = (0.70, 0.40)
+IN_BASKET = (0.15, 0.80)
+IN_POCKET = (0.49, 0.58)  # next to the right hip
+NEUTRAL = (0.55, 0.45)  # in front of the body, nowhere special
+FPS = 10
+
+
+def person(right_wrist, conf=0.9, track_id=1, side_on=False):
+    sx = (0.44, 0.46) if side_on else (0.40, 0.50)
+    kp = {
+        "l_shoulder": Keypoint(sx[0], 0.30, 0.9),
+        "r_shoulder": Keypoint(sx[1], 0.30, 0.9),
+        "l_hip": Keypoint(0.42, 0.55, 0.9),
+        "r_hip": Keypoint(0.48, 0.55, 0.9),
+        "l_wrist": Keypoint(0.40, 0.50, 0.9),  # left hand rests by the side
+        "r_wrist": Keypoint(*right_wrist, conf),
+    }
+    return Person(track_id, kp)
+
+
+def run(rule, path, start=0.0, **kw):
+    """Feed one frame per position; return all decisions."""
+    out = []
+    for i, pos in enumerate(path):
+        out += rule.update(start + i / FPS, [person(pos, **kw)])
+    return out
+
+
+@pytest.fixture
+def rule():
+    return TheftRule(RuleConfig(shelf=SHELF, basket=BASKET))
+
+
+def test_shelf_to_pocket_is_theft(rule):
+    decisions = run(rule, [AT_SHELF] * 3 + [NEUTRAL] * 2 + [IN_POCKET] * 5)
+    assert [(d.kind, d.wrist) for d in decisions] == [("theft", "right")]
+    assert decisions[0].confidence == 0.9
+
+
+def test_shelf_to_basket_is_normal(rule):
+    decisions = run(rule, [AT_SHELF] * 3 + [NEUTRAL] * 2 + [IN_BASKET])
+    assert [d.kind for d in decisions] == ["normal"]
+
+
+def test_hand_in_pocket_without_shelf_is_ignored(rule):
+    # taking out a phone or wallet
+    assert run(rule, [NEUTRAL] * 3 + [IN_POCKET] * 10) == []
+
+
+def test_brief_touch_of_pocket_is_ignored(rule):
+    assert run(rule, [AT_SHELF] * 3 + [IN_POCKET] * 3 + [NEUTRAL] * 5) == []
+
+
+def test_pocket_after_carry_timeout_is_ignored(rule):
+    wait = [NEUTRAL] * (5 * FPS)  # 5 s > 4 s carry window
+    assert run(rule, [AT_SHELF] * 2 + wait + [IN_POCKET] * 6) == []
+
+
+def test_cooldown_blocks_repeat_alerts(rule):
+    theft = [AT_SHELF] * 3 + [IN_POCKET] * 5
+    assert len(run(rule, theft * 2)) == 1
+    assert len(run(rule, theft, start=20.0)) == 1  # after the cooldown it alerts again
+
+
+def test_low_confidence_wrist_is_ignored(rule):
+    assert run(rule, [AT_SHELF] * 3 + [IN_POCKET] * 6, conf=0.2) == []
+
+
+def test_basket_overlapping_pocket_counts_as_normal():
+    basket_over_hip = Box(0.40, 0.50, 0.60, 0.70)
+    r = TheftRule(RuleConfig(shelf=SHELF, basket=basket_over_hip))
+    decisions = run(r, [AT_SHELF] * 3 + [IN_POCKET] * 6)
+    assert [d.kind for d in decisions] == ["normal"]
+
+
+def test_side_on_person_still_gets_pocket_area(rule):
+    areas = pocket_areas(person(NEUTRAL, side_on=True).keypoints, 0.4)
+    assert any(a.contains(*IN_POCKET) for a in areas)
+    assert [d.kind for d in run(rule, [AT_SHELF] * 3 + [IN_POCKET] * 5, side_on=True)] == ["theft"]
+
+
+def test_box_parse_rejects_bad_input():
+    assert Box.parse("0.1,0.2,0.3,0.4") == Box(0.1, 0.2, 0.3, 0.4)
+    with pytest.raises(ValueError):
+        Box.parse("0.5,0.2,0.3,0.4")
+
+
+def test_confidence_level():
+    assert [confidence_level(s) for s in (0.3, 0.6, 0.9)] == ["low", "medium", "high"]
