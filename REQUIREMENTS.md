@@ -67,9 +67,10 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 
 | ID | Requirement | Release | Priority |
 |---|---|---|---|
-| DET-1 | Detect the product, the person's wrists and hips in each frame | v0.1 | Must |
-| DET-2 | Decide NORMAL when a held product disappears in a basket zone, THEFT when it disappears near the hip/pocket | v0.1 | Must |
-| DET-3 | Store a confidence value with every decision | v0.1 | Must |
+| DET-1 | Detect the product, the person's wrists and hips in each frame. v0.1 uses pretrained YOLO (COCO), which knows `bottle` and `cup` but not baskets, chips or soap, so the demo uses a bottle | v0.1 | Must |
+| DET-2 | Decide NORMAL when a held product disappears in a basket zone, THEFT when it disappears near the hip/pocket. In v0.1 the basket zone is a fixed area (basket placed on a table) | v0.1 | Must |
+| DET-3 | Store a confidence score with every decision; show it as a level (low / medium / high) plus the score, never as "% sure" — it is not a probability of theft | v0.1 | Must |
+| DET-8 | Custom-trained detector for local products and carried baskets | v1 | Should |
 | DET-4 | Sensitivity setting per camera (fewer false alarms vs. catch more) | v1 | Should |
 | DET-5 | Several people in view at once, each tracked separately | v1 | Must |
 | DET-6 | Working-hours schedule (detect only while the shop is open) | v1 | Could |
@@ -86,8 +87,10 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 | ALT-5 | Short clip (about 5 s before and after) saved with each alert | v1 | Should |
 | ALT-6 | No duplicate alerts for the same event (cooldown) | v1 | Must |
 | ALT-7 | Automatic phone call to the owner if nobody checks within 5 minutes | v2 | Could |
-| ALT-8 | Theft alerts can ring even in silent mode (owner turns this on) | v1 | Should |
-| ALT-9 | SMS fallback if push is not delivered in 30 s: event ID, camera, time, second in the clip, area in the frame, confidence, clip link — never a customer photo | v1 | Must |
+| ALT-8 | Theft alerts can ring even in silent mode (owner turns this on). Android first; iPhone needs Apple's critical-alert approval | v1 | Should |
+| ALT-9 | SMS fallback if the phone app has not confirmed the push within 30 s: event ID, camera, time, second in the clip, area in the frame, confidence level — never a customer photo. Sent from a real phone number (shop SIM) so replies work | v1 | Must |
+| ALT-16 | Email every theft alert to the owner (and manager if set) with the snapshot and 10 s clip attached, as evidence; needs internet, so it never replaces SMS | v1 | Must |
+| ALT-17 | The phone app confirms each push it receives back to the shop PC; no confirmation = not delivered | v1 | Must |
 | ALT-10 | When the shop internet is down, SMS goes out through a USB GSM modem on the shop PC; push alerts wait in a queue and send when the internet returns | v1 | Must |
 | ALT-11 | Replying "1" to the SMS marks the alert "I am checking", "2" marks it a false alarm | v1 | Should |
 | ALT-12 | If nobody checks within 2 minutes, SMS the manager; all wait times configurable | v1 | Should |
@@ -119,7 +122,7 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 
 | ID | Requirement | Release | Priority |
 |---|---|---|---|
-| PRIV-1 | Video is processed on the shop's own computer; live video is never uploaded | v0.1 | Must |
+| PRIV-1 | Video is processed on the shop's own computer; live video is never uploaded. Only alert snapshots and clips leave it, encrypted, to the owner's and manager's own phones and email | v0.1 | Must |
 | PRIV-2 | Only alert snapshots/clips are stored; continuous recording stays with the existing DVR | v0.1 | Must |
 | PRIV-3 | Every alert says "check before acting" — DokanEye never labels a person a thief by itself | v0.1 | Must |
 | PRIV-4 | Snapshots auto-delete after a set number of days (default 30) | v1 | Must |
@@ -161,7 +164,7 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 | Login | Owner username + password | Roles, staff invites, phone OTP | 2FA |
 | Zones | 1 basket zone in config | Draw zones; counter / exit / ignore | — |
 | Detection | 1 person, pocket rule | Several people, sensitivity | Bags, sleeves |
-| Alerts | On-screen + snapshot | Push (app closed too), SMS fallback, GSM modem when offline, SMS reply, clip | Phone call escalation |
+| Alerts | On-screen + snapshot | Push (app closed too), email with clip, SMS fallback, GSM modem when offline, SMS reply | Phone call escalation |
 | Review | Log, filter, mark false alarm | Notes, date filter, export | Self-tuning |
 | Ops | Local run | Auto-start, offline queue, Bangla UI | Remote updates, billing |
 
