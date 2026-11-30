@@ -182,6 +182,12 @@ def test_detected_shelf_over_the_body_does_not_count_as_reaching():
     assert out == []
 
 
-def test_no_shelf_at_all_means_no_alerts():
+def test_no_shelf_at_all_uses_reach_as_the_shelf():
+    # e.g. items on a table or counter: nothing shelf-like is detected
     r = TheftRule(RuleConfig())
+    assert [d.kind for d in run(r, [AT_SHELF] * 3 + [IN_POCKET] * 5)] == ["theft"]
+
+
+def test_reach_fallback_can_be_switched_off():
+    r = TheftRule(RuleConfig(reach_fallback=False))
     assert run(r, [AT_SHELF] * 3 + [IN_POCKET] * 6) == []

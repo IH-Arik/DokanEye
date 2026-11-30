@@ -59,6 +59,9 @@ class RuleConfig:
     reach_margin: float = (
         0.5  # a detected shelf counts only when the wrist is this far (× body size) off the torso
     )
+    reach_fallback: bool = (
+        True  # no shelf known in the frame → a hand reaching off the body counts as the shelf
+    )
     max_body_move: float = 0.35  # hips may move this much (× body size) while the hand is at the pocket
 
 
@@ -200,9 +203,12 @@ class TheftRule:
 
         # A detected shelf box often covers the shopper too: it only counts for a hand reaching off the body
         reaching = self._torso is not None and not self._torso.contains(wrist.x, wrist.y)
-        in_shelf = bool(cfg.shelf and cfg.shelf.contains(wrist.x, wrist.y)) or (
-            reaching and any(s.contains(wrist.x, wrist.y) for s in self._shelves)
-        )
+        if cfg.shelf is None and not self._shelves:  # tables, counters: nothing shelf-like was detected
+            in_shelf = cfg.reach_fallback and reaching
+        else:
+            in_shelf = bool(cfg.shelf and cfg.shelf.contains(wrist.x, wrist.y)) or (
+                reaching and any(s.contains(wrist.x, wrist.y) for s in self._shelves)
+            )
         in_basket = bool(cfg.basket and cfg.basket.contains(wrist.x, wrist.y)) or any(
             b.contains(wrist.x, wrist.y) for b in self._baskets
         )
