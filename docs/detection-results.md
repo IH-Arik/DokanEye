@@ -20,3 +20,22 @@ The wrist was in the shelf area in 446 of 951 frames, so the rule had plenty of 
 **What this shows:** a bag held at the hip falls inside the pocket area, so bag concealment at hip height is caught by the same pose rule (planned as v2 in `REQUIREMENTS.md` DET-7, partly covered already).
 
 **Limits of this test:** one video, no "normal" basket cases and no phone-from-pocket cases, so the false-alarm rate is not measured yet. Next: the iPhone clips (`basket_*`, `pocket_*`, `other_*`) with `python -m dokaneye_ai.evaluate ../data/clips`.
+
+## 1 Dec — second public CCTV video (man at a cereal shelf)
+
+- Video: 15 s, 240×426 (portrait, low resolution), 30 FPS. Shelf on the **left** of the frame. Kept locally only.
+
+**Run 1 — default zones (shelf area on the right):** 0 alerts. The wrist was never inside the shelf area (0 of 450 frames) because the shelf is on the other side. The zones must be set for each camera; this is what the zone editor (ZONE-2) is for.
+
+**Run 2 — `SHELF_AREA=0.00,0.05,0.50,0.80`, no basket in view:**
+
+| Time | What the frame shows | DokanEye | Correct? |
+|---|---|---|---|
+| 1.9 s | Facing the shelf, left hand moves from the shelf to the front pocket | **THEFT** 0.56 (medium) | ✅ plausible |
+| 9–10 s | Reaches the shelf, hand goes to the jacket | no alert at that moment | — |
+| 13.5 s | Walking away, back to the camera, left hand by the hip | **THEFT** 0.72 | ⚠️ unclear: either the 9–10 s concealment caught late, or a swinging arm while walking |
+
+**Lessons:**
+1. Zones per camera are required; with the wrong shelf side nothing is detected.
+2. Pose works even at 240 px width.
+3. New false-alarm risk: an arm swinging by the hip while walking away shortly after touching the shelf. Planned fix: also require the person to be roughly still while the wrist stays in the pocket area.
