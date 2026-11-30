@@ -37,7 +37,7 @@ CCTV records it, but nobody sees it live, so the loss is found only later, with 
 2. Configurable basket zone.
 3. Theft rule: track the held product; decide basket vs pocket when it disappears (pure function + tests).
 4. On THEFT: snapshot + save event to SQLite.
-5. Flask page: live feed + event log; 20 demo events.
+5. Flask page: owner login, live feed + event log; 20 demo events.
 6. Lint, review, README, DEPLOY.md.
 
 **How AI helps:** AI plans each task, writes boilerplate (detection loop, Flask, SQLite), writes tests and reviews code.
