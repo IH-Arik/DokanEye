@@ -1,0 +1,98 @@
+/* Design tokens from the Claude Design canvas (v0.1 screens). */
+:root {
+  --ink: #14213d;
+  --ink-deep: #0b1426;
+  --amber: #fca311;
+  --red: #c1121f;
+  --red-ink: #a10e1a;
+  --red-bg: #fdecee;
+  --green: #1f7a6e;
+  --green-ink: #1f6157;
+  --green-bg: #e3f3f0;
+  --amber-bg: #fff1d6;
+  --amber-ink: #7a4a00;
+  --note-bg: #fff6e5;
+  --note-ink: #5c3a00;
+  --bg: #f4f6fa;
+  --card: #ffffff;
+  --line: #dde3ec;
+  --line-soft: #eef1f6;
+  --control: #c3cbd9;
+  --muted: #5b6577;
+  --muted-2: #3d4759;
+  --on-ink-muted: #c9d2e3;
+  --nav-line: #3a4b6e;
+  --font: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk", Inter, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+a {
+  color: var(--ink);
+}
+a:hover {
+  color: var(--ink-deep);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.page {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 20px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+}
+
+.label {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
