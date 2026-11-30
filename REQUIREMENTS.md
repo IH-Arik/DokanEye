@@ -82,10 +82,18 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 | ALT-1 | On THEFT: red on-screen alert with time, camera and snapshot within 2 seconds | v0.1 | Must |
 | ALT-2 | Staff can acknowledge ("I am checking") | v0.1 | Should |
 | ALT-3 | Alert sound on the counter screen (can be muted) | v1 | Must |
-| ALT-4 | Push / WhatsApp / SMS alert to owner and manager phones with the snapshot | v1 | Must |
+| ALT-4 | Push alert with snapshot to owner and manager phones, also when the app is closed or in the background (lock-screen notification, banner over other apps) | v1 | Must |
 | ALT-5 | Short clip (about 5 s before and after) saved with each alert | v1 | Should |
 | ALT-6 | No duplicate alerts for the same event (cooldown) | v1 | Must |
-| ALT-7 | Escalate to the owner if nobody acknowledges within N minutes | v2 | Could |
+| ALT-7 | Automatic phone call to the owner if nobody checks within 5 minutes | v2 | Could |
+| ALT-8 | Theft alerts can ring even in silent mode (owner turns this on) | v1 | Should |
+| ALT-9 | SMS fallback if push is not delivered in 30 s: event ID, camera, time, second in the clip, area in the frame, confidence, clip link — never a customer photo | v1 | Must |
+| ALT-10 | When the shop internet is down, SMS goes out through a USB GSM modem on the shop PC; push alerts wait in a queue and send when the internet returns | v1 | Must |
+| ALT-11 | Replying "1" to the SMS marks the alert "I am checking", "2" marks it a false alarm | v1 | Should |
+| ALT-12 | If nobody checks within 2 minutes, SMS the manager; all wait times configurable | v1 | Should |
+| ALT-13 | Delivery log per alert: channel used, delivery time, who checked and how | v1 | Should |
+| ALT-14 | Clip viewer marks the theft second on the timeline and can zoom to the area in the frame | v1 | Should |
+| ALT-15 | Phone pairs with the shop by QR code or one-time 6-digit code (expires in 10 min, owner only) | v1 | Must |
 
 ### F. Event review
 
@@ -153,7 +161,7 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 | Login | Owner username + password | Roles, staff invites, phone OTP | 2FA |
 | Zones | 1 basket zone in config | Draw zones; counter / exit / ignore | — |
 | Detection | 1 person, pocket rule | Several people, sensitivity | Bags, sleeves |
-| Alerts | On-screen + snapshot | Phone push / WhatsApp / SMS, sound, clip | Escalation |
+| Alerts | On-screen + snapshot | Push (app closed too), SMS fallback, GSM modem when offline, SMS reply, clip | Phone call escalation |
 | Review | Log, filter, mark false alarm | Notes, date filter, export | Self-tuning |
 | Ops | Local run | Auto-start, offline queue, Bangla UI | Remote updates, billing |
 
