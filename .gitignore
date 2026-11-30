@@ -28,3 +28,4 @@ data/clips/
 # Office lock files
 ~$*
 *.egg-info/
+ai/data/

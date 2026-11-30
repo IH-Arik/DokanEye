@@ -28,3 +28,8 @@ One entry per roadblock.
 - **Roadblock:** OpenCV found no camera on this desktop.
 - **I tried:** Probed indexes 0–2 with DirectShow, Media Foundation and the default backend.
 - **I fixed it by:** Making `CAMERA_SOURCE` accept a stream URL or a video file, testing the full app on a video. Next: a phone as the camera for the clips and the live demo.
+
+### 1 Dec — The object detector could not see the product in the hand
+- **Roadblock:** Layer 3 ("what is in the hand") found nothing near the wrist: in a wide CCTV frame a bottle in the hand is only about 15 pixels. `yolo11n` saw only "person"; the bigger `yolo11s` found a "refrigerator" at 0.11.
+- **I tried:** Lowering the confidence threshold to 0.05 and switching to the larger model — neither found the bottle.
+- **I fixed it by:** Cropping a square around each wrist, zooming it to 640 px and running the detector on all crops in one batch. It then found "bottle 0.73" in the right hand, costs about 20 ms per frame on the GPU, and a phone in the hand now vetoes the alert.

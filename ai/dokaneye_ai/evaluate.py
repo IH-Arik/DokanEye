@@ -1,4 +1,4 @@
-"""Check detection on recorded clips: `python -m dokaneye.evaluate data/clips`.
+"""Check detection on recorded clips: `python -m dokaneye_ai.evaluate ../data/clips`.
 
 File name says the expected result: pocket_*.mp4 → theft, basket_*.mp4 → normal, other_*.mp4 → nothing.
 """
@@ -12,9 +12,10 @@ from pathlib import Path
 
 import cv2
 
-from dokaneye.config import load_settings
-from dokaneye.pose import PoseEstimator
-from dokaneye.rules import RuleConfig, TheftRule
+from dokaneye_ai.config import load_settings
+from dokaneye_ai.hand_check import HandCheck
+from dokaneye_ai.pose import ObjectDetector, PoseEstimator
+from dokaneye_ai.rules import RuleConfig, TheftRule
 
 EXPECTED = {"pocket": "theft", "basket": "normal", "other": "none"}
 
@@ -36,8 +37,11 @@ def expected_for(path: Path) -> str | None:
     return EXPECTED.get(path.stem.split("_", 1)[0])
 
 
-def run_clip(path: Path, pose: PoseEstimator, rule_config: RuleConfig) -> ClipResult:
+def run_clip(
+    path: Path, pose: PoseEstimator, rule_config: RuleConfig, objects: ObjectDetector | None = None
+) -> ClipResult:
     rule = TheftRule(rule_config)
+    hand = HandCheck(window_seconds=rule_config.carry_seconds + 2)
     cap = cv2.VideoCapture(str(path))
     clip_fps = cap.get(cv2.CAP_PROP_FPS) or 30
     first: tuple[str, float] | None = None
@@ -48,8 +52,13 @@ def run_clip(path: Path, pose: PoseEstimator, rule_config: RuleConfig) -> ClipRe
             break
         ts = frames / clip_fps  # clip time, so results do not depend on machine speed
         frames += 1
-        for d in rule.update(ts, pose.people(frame)):
-            first = first or (d.kind, d.confidence)
+        people = pose.people(frame)
+        if objects and people:
+            hand.observe(ts, people, objects.objects(frame, people))
+        for d in rule.update(ts, people):
+            checked = hand.adjust(d) if objects else d
+            if checked:
+                first = first or (checked.kind, checked.confidence)
     cap.release()
     took = time.perf_counter() - start
     got, conf = first or ("none", 0.0)
@@ -59,14 +68,15 @@ def run_clip(path: Path, pose: PoseEstimator, rule_config: RuleConfig) -> ClipRe
 def evaluate(folder: Path) -> list[ClipResult]:
     settings = load_settings()
     pose = PoseEstimator(settings.pose_model, settings.device)
+    objects = ObjectDetector(settings.object_model, settings.device) if settings.hand_check else None
     clips = sorted(
         p for p in folder.glob("*") if p.suffix.lower() in (".mp4", ".avi", ".mov") and expected_for(p)
     )
-    return [run_clip(p, pose, settings.rule) for p in clips]
+    return [run_clip(p, pose, settings.rule, objects) for p in clips]
 
 
 def main(argv: list[str]) -> int:
-    folder = Path(argv[0] if argv else "data/clips")
+    folder = Path(argv[0] if argv else "../data/clips")
     results = evaluate(folder)
     if not results:
         print(f"No clips named pocket_*/basket_*/other_* in {folder}")

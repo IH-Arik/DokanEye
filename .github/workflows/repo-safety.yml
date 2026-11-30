@@ -21,8 +21,10 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Lint
         run: ruff check . && ruff format --check .
-      - name: Tests
-        run: PYTHONPATH=src:scripts pytest -q
+      - name: Tests (repo scripts)
+        run: pytest -q
+      - name: Tests (AI service)
+        run: pip install --no-deps -e ai && cd ai && pytest -q
 
   frontend:
     runs-on: ubuntu-latest

@@ -1,28 +1,14 @@
-[project]
-name = "dokaneye"
-version = "0.1.0"
-description = "Alerts a shop owner when a customer's hand goes from the shelf into a pocket."
-requires-python = ">=3.11"
-
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
-
-[tool.setuptools.packages.find]
-where = ["src"]
-
-[tool.setuptools.package-data]
-dokaneye = ["web/templates/*.html", "web/static/*"]
+# Repo-wide tooling. Each part has its own project file: ai/pyproject.toml, frontend/package.json, backend/ (next).
 
 [tool.ruff]
 line-length = 110
 target-version = "py311"
-src = ["src", "scripts", "tests"]
-extend-exclude = [".venv"]
+src = ["scripts", "tests", "ai"]
+extend-exclude = [".venv", "frontend"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "scripts"]
+pythonpath = ["scripts"]
 testpaths = ["tests"]

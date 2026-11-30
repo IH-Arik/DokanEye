@@ -1,6 +1,6 @@
 import pytest
 
-from dokaneye.rules import Box, Keypoint, Person, RuleConfig, TheftRule, confidence_level, pocket_areas
+from dokaneye_ai.rules import Box, Keypoint, Person, RuleConfig, TheftRule, confidence_level, pocket_areas
 
 SHELF = Box(0.60, 0.05, 1.00, 0.70)
 BASKET = Box(0.00, 0.55, 0.30, 1.00)
