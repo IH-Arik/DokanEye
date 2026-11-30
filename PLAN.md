@@ -31,7 +31,7 @@ It follows the customer's **hand**, not the product, so it works for any item: h
 
 ## 4. Development plan
 
-**Tools:** Python, ultralytics YOLO-pose (pretrained), OpenCV, Flask, SQLite, pytest, ruff, Git/GitHub, Claude Code, Claude Design (UI).
+**Tools:** Python, ultralytics YOLO-pose (pretrained), OpenCV, Flask, MongoDB, pytest, ruff, Git/GitHub, Claude Code, Claude Design (UI).
 
 **Detection in layers** (each layer cuts false alarms; v0.1 builds layers 1 and 2):
 
@@ -46,20 +46,25 @@ It follows the customer's **hand**, not the product, so it works for any item: h
 1. Read webcam frames; track wrist and hip keypoints (YOLO-pose).
 2. Configurable shelf area and basket zone.
 3. Theft rule: shelf → pocket or shelf → basket (pure function + tests).
-4. On THEFT: snapshot + save event to SQLite.
+4. On THEFT: snapshot + save event to MongoDB.
 5. Flask page: owner login, live feed + event log; 20 demo events.
 6. Lint, review, README, DEPLOY.md.
 
-**How AI helps:** AI plans each task, writes boilerplate (detection loop, Flask, SQLite), writes tests and reviews code.
+**How AI helps:** AI plans each task, writes boilerplate (detection loop, Flask, MongoDB), writes tests and reviews code.
 I approve every plan, tune the theft-rule thresholds myself and review every change before commit.
 
 ## 5. Deployment plan
 
-- **Demo:** runs on my laptop as a local server (`localhost:5000`), cost 0.
-- **In a real shop:** runs on a small PC inside the shop, connected to the existing CCTV / IP camera. Video never leaves the shop.
-  - Mini PC, one-time: ~25,000–35,000 BDT *(est.)*, or reuse the shop's existing PC.
-  - Electricity + internet: ~300–500 BDT / month *(est.)*.
-  - Optional cloud dashboard (small VPS): ~500 BDT / month *(est.)*.
+- **Demo (1 December):** everything on my laptop — Flask at `localhost:5000`, MongoDB in Docker, snapshots in a local folder. Cost 0.
+- **Pilot and beyond — two parts:**
+  - **Each shop (edge):** a small PC inside the shop runs detection on the existing CCTV / IP cameras. Live video never leaves the shop; only alerts, snapshots and 10 s clips are sent up. Mini PC one-time ~25,000–35,000 BDT *(est.)*, or reuse the shop's PC; electricity + internet ~300–500 BDT / month *(est.)*.
+  - **Central server on AWS (Mumbai, `ap-south-1`):** one place for an owner with many shops.
+    - **EC2** — web app + API: login, all shops in one dashboard, event log, reports, push/email/SMS.
+    - **MongoDB** — events, shops, cameras, users (self-hosted on EC2 at first, managed later).
+    - **S3** — snapshots and clips, private, shared by short-lived links; auto-delete after 30 days.
+    - **SES** — alert emails with snapshot and clip.
+    - Rough cost for a 5-shop pilot: ~$15–30 / month *(est., check AWS pricing)*.
+- Lightsail is an option to compare later; not decided.
 
 ## 6. Sales plan
 
