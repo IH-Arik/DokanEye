@@ -48,17 +48,18 @@ One important rule: an alert means **"please check"** — DokanEye never calls a
 
 ## 6. Development plan — 0:50
 
-The stack is Python, YOLO-pose for wrists and hips, OpenCV, Flask and SQLite.
+The stack is Python, YOLO-pose for wrists and hips, OpenCV, Flask and MongoDB.
 I build it in five steps: track the wrists and hips; mark the shelf area and basket zone; the theft rule — shelf to pocket — with tests; save a snapshot and the event log; and a web page with login, live feed and the log.
 AI is my team: Claude Code plans each task, writes the boilerplate, tests and reviews. I approve every plan, read every change, and tune the theft rule myself.
 Everything is in Git with small commits, and the rules for the AI are written in CLAUDE.md.
 
-## 7. Deployment plan — 0:35
+## 7. Deployment plan — 0:40
 
-For the demo tomorrow, it runs on my laptop — zero cost.
-In a real shop, it runs on a small PC inside the shop, using the camera they already have.
-That is roughly 800 to 1,000 taka a month for electricity, internet and an optional dashboard.
-And the live video **never leaves the shop** — only the alert photos go to the owner.
+Tomorrow, everything runs on my laptop — Flask and MongoDB in Docker. Zero cost.
+After that, it has two parts.
+**Each shop** gets a small PC that runs detection on the cameras it already has — so live video **never leaves the shop**.
+Only alerts, snapshots and short clips go up to **one central server on AWS in Mumbai**: EC2 for the web app, MongoDB for the events, S3 for photos and clips, and SES for email.
+That is how an owner with **many shops** sees all of them in one place — for roughly 15 to 30 dollars a month in a five-shop pilot.
 
 ## 8. Sales plan — 0:50
 
