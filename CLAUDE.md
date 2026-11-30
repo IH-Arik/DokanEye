@@ -49,6 +49,8 @@ See `DEPLOY.md` (filled in during the build).
 - Small commits, Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`.
 - **Do not add `Co-Authored-By` or any AI attribution line to commits.**
 - Never commit `.env`, model weights (`*.pt`), snapshots or the SQLite file.
+- Never commit `.vscode/` or any editor task that runs on folder open. `scripts/check_repo_safety.py` blocks this in the git hooks and in CI; do not bypass it with `--no-verify`.
+- After cloning, enable the hooks once: `git config core.hooksPath scripts/hooks`.
 
 ## What AI must not do
 
