@@ -18,6 +18,8 @@ class Camera:
         self.is_file = isinstance(source, str)
         self._cap: cv2.VideoCapture | None = None
         self._backoff = 0.5
+        self._start = 0.0  # files: wall time of frame 0 and frame count, to play at real speed
+        self._frames = 0
 
     def _open(self) -> bool:
         # DirectShow opens Windows webcams much faster than the default backend
@@ -27,7 +29,19 @@ class Camera:
         if ok:
             log.info("camera %s opened", self.source)
             self._backoff = 0.5
+            self._start, self._frames = time.time(), 0
         return ok
+
+    def _pace(self) -> None:
+        """Play a file like a live camera: wait when ahead, drop frames when processing falls behind."""
+        fps = self._cap.get(cv2.CAP_PROP_FPS) or 25.0
+        lag = time.time() - (self._start + self._frames / fps)
+        if lag < 0:
+            time.sleep(-lag)
+        for _ in range(int(lag * fps)):
+            self._cap.grab()
+            self._frames += 1
+        self._frames += 1
 
     def read(self) -> np.ndarray | None:
         """Next frame, or None while the camera is unavailable (caller keeps looping)."""
@@ -36,11 +50,14 @@ class Camera:
             time.sleep(self._backoff)
             self._backoff = min(self._backoff * 2, self.max_backoff)
             return None
+        if self.is_file:
+            self._pace()
         ok, frame = self._cap.read()
         if ok:
             return frame
         if self.is_file:  # loop test videos so the demo keeps running
             self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            self._start, self._frames = time.time(), 0
             return None
         log.warning("camera %s stopped sending frames, reconnecting", self.source)
         self.release()

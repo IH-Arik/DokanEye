@@ -138,8 +138,6 @@ class Detector:
                 if now - last_replay > 30:
                     self.sink.replay()
                     last_replay = now
-                if camera.is_file:
-                    time.sleep(1 / 30)  # play test videos at real speed
         finally:
             camera.release()
 
