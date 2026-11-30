@@ -25,17 +25,27 @@ CCTV records it, but nobody sees it live, so the loss is found only later, with 
 
 > DokanEye watches the shop camera and alerts the owner with a photo the moment a customer puts a product in their pocket instead of the basket.
 
-**Small task for this challenge:** a single-camera demo app that shows NORMAL when an item goes into the basket zone and THEFT (with snapshot and log entry) when it goes into a pocket.
+It follows the customer's **hand**, not the product, so it works for any item: hand from shelf into the basket = normal, hand from shelf into a pocket = alert.
+
+**Small task for this challenge:** a single-camera demo app that shows NORMAL when the hand goes from the shelf into the basket zone and THEFT (with snapshot and log entry) when it goes into a pocket.
 
 ## 4. Development plan
 
-**Tools:** Python, ultralytics YOLO + YOLO-pose (pretrained), OpenCV, Flask, SQLite, pytest, ruff, Git/GitHub, Claude Code.
+**Tools:** Python, ultralytics YOLO-pose (pretrained), OpenCV, Flask, SQLite, pytest, ruff, Git/GitHub, Claude Code, Claude Design (UI).
+
+**Detection in layers** (each layer cuts false alarms; v0.1 builds layers 1 and 2):
+
+1. Pose rule: wrist reaches the shelf area, then enters the pocket area next to the hip within a few seconds → suspicious.
+2. Basket zone: wrist goes from shelf into the basket zone → normal.
+3. Hand check (v1): crop around the wrist — something in hand before, empty after.
+4. Second opinion (v1): pretrained shoplifting action model scores the clip.
+5. Self-tuning (v1/v2): "false alarm" marks adjust each shop's thresholds.
 
 **Tasks (in order):**
 
-1. Read webcam frames; detect products and wrist/hip keypoints.
-2. Configurable basket zone.
-3. Theft rule: track the held product; decide basket vs pocket when it disappears (pure function + tests).
+1. Read webcam frames; track wrist and hip keypoints (YOLO-pose).
+2. Configurable shelf area and basket zone.
+3. Theft rule: shelf → pocket or shelf → basket (pure function + tests).
 4. On THEFT: snapshot + save event to SQLite.
 5. Flask page: owner login, live feed + event log; 20 demo events.
 6. Lint, review, README, DEPLOY.md.
@@ -63,4 +73,4 @@ I approve every plan, tune the theft-rule thresholds myself and review every cha
 
 ## Build target (what I will show on 1 December)
 
-Live webcam demo: bottle into basket → **NORMAL**; bottle into pocket → **THEFT** + snapshot + log entry.
+Live webcam demo: bottle from shelf into basket → **NORMAL**; bottle from shelf into pocket → **THEFT** + snapshot + log entry.

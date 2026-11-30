@@ -59,7 +59,7 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 
 | ID | Requirement | Release | Priority |
 |---|---|---|---|
-| ZONE-1 | One fixed basket zone per camera, set in config | v0.1 | Must |
+| ZONE-1 | One fixed shelf area and one fixed basket zone per camera, set in config | v0.1 | Must |
 | ZONE-2 | Draw and edit zones on the camera image with the mouse | v1 | Must |
 | ZONE-3 | Zone types: basket/trolley, counter (item handed to cashier = normal), exit, ignore (e.g. staff-only area) | v1 | Should |
 
@@ -67,10 +67,12 @@ DokanEye turns those cameras into a live alert: **product into the basket = norm
 
 | ID | Requirement | Release | Priority |
 |---|---|---|---|
-| DET-1 | Detect the product, the person's wrists and hips in each frame. v0.1 uses pretrained YOLO (COCO), which knows `bottle` and `cup` but not baskets, chips or soap, so the demo uses a bottle | v0.1 | Must |
-| DET-2 | Decide NORMAL when a held product disappears in a basket zone, THEFT when it disappears near the hip/pocket. In v0.1 the basket zone is a fixed area (basket placed on a table) | v0.1 | Must |
+| DET-1 | Track the person's wrists and hips in each frame with pretrained YOLO-pose. Follow the hand, not the product, so any product works without custom training | v0.1 | Must |
+| DET-2 | Pose rule: wrist reaches the shelf area, then within a few seconds enters the basket zone → NORMAL, or the pocket area next to the hip and stays several frames → THEFT. In v0.1 the basket zone is a fixed area (basket placed on a table) | v0.1 | Must |
 | DET-3 | Store a confidence score with every decision; show it as a level (low / medium / high) plus the score, never as "% sure" — it is not a probability of theft | v0.1 | Must |
-| DET-8 | Custom-trained detector for local products and carried baskets | v1 | Should |
+| DET-8 | Hand check: crop around the wrist to confirm something was in the hand before and the hand is empty after (cuts phone/wallet false alarms) | v1 | Should |
+| DET-9 | Second opinion: a pretrained shoplifting action model (skeleton or video) scores each alert clip and adjusts confidence | v1 | Could |
+| DET-10 | Track a carried basket (custom-trained detector) | v1 | Could |
 | DET-4 | Sensitivity setting per camera (fewer false alarms vs. catch more) | v1 | Should |
 | DET-5 | Several people in view at once, each tracked separately | v1 | Must |
 | DET-6 | Working-hours schedule (detect only while the shop is open) | v1 | Could |
