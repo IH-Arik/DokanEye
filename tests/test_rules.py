@@ -86,6 +86,12 @@ def test_side_on_person_still_gets_pocket_area(rule):
     assert [d.kind for d in run(rule, [AT_SHELF] * 3 + [IN_POCKET] * 5, side_on=True)] == ["theft"]
 
 
+def test_pocket_area_reaches_above_hip_but_not_hanging_arm():
+    areas = pocket_areas(person(NEUTRAL).keypoints, 0.4)
+    assert any(a.contains(0.49, 0.50) for a in areas)  # wrist just above the hip while hand enters pocket
+    assert not any(a.contains(0.49, 0.66) for a in areas)  # arm hanging down by the side
+
+
 def test_box_parse_rejects_bad_input():
     assert Box.parse("0.1,0.2,0.3,0.4") == Box(0.1, 0.2, 0.3, 0.4)
     with pytest.raises(ValueError):

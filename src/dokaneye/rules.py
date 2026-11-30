@@ -101,7 +101,9 @@ def pocket_areas(kp: dict[str, Keypoint], min_conf: float) -> list[Box]:
         width = abs(shoulders[0].x - shoulders[-1].x)
         torso = abs(mean(s.y for s in shoulders) - mean(h.y for h in hips))
         scale = max(width, 0.5 * torso)  # side-on: shoulders overlap, torso still gives size
-    return [Box(h.x - 0.45 * scale, h.y - 0.25 * scale, h.x + 0.45 * scale, h.y + 0.7 * scale) for h in hips]
+    # The wrist keypoint sits above the palm, so a hand going into a front pocket shows the wrist at or just
+    # above the hip; an arm hanging by the side puts it well below, so the box reaches up more than down.
+    return [Box(h.x - 0.45 * scale, h.y - 0.7 * scale, h.x + 0.45 * scale, h.y + 0.35 * scale) for h in hips]
 
 
 class TheftRule:
