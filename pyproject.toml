@@ -4,6 +4,16 @@ version = "0.1.0"
 description = "Alerts a shop owner when a customer's hand goes from the shelf into a pocket."
 requires-python = ">=3.11"
 
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dokaneye = ["web/templates/*.html", "web/static/*"]
+
 [tool.ruff]
 line-length = 110
 target-version = "py311"

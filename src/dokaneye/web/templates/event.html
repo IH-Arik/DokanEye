@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Event · DokanEye{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('events') }}">← Back to event log</a></p>
+<div class="detail">
+  <section aria-label="Snapshot">
+    {% if e.snapshot %}
+    <img class="snapshot" src="{{ url_for('snapshot', name=e.snapshot) }}" alt="Snapshot at the moment the hand reached the pocket area">
+    {% else %}
+    <div class="snapshot empty">No snapshot for normal events.</div>
+    {% endif %}
+    <p class="muted small">Kept on the shop computer. Only the owner can open it.</p>
+  </section>
+  <aside>
+    <div class="card">
+      <div class="row-between">
+        <h1>{{ 'Theft alert' if e.type == 'theft' else 'Normal' }}</h1>
+        <span class="badge badge-{{ e.type if e.status in ('ok', 'new') else e.status }}">{{ (e.type if e.status in ('ok', 'new') else e.status)|replace('_', ' ') }}</span>
+      </div>
+      <dl class="kv">
+        <dt>Time</dt><dd>{{ e.ts|local('%d %b, %H:%M:%S') }}</dd>
+        <dt>Camera</dt><dd>{{ e.camera }} · {{ e.shelf }}</dd>
+        <dt>Went to</dt><dd>{{ e.where }}</dd>
+        <dt>Hand</dt><dd>{{ e.wrist }}</dd>
+        <dt>Confidence</dt><dd>{{ e.level }} ({{ '%.2f'|format(e.confidence) }})</dd>
+        <dt>Reviewed by</dt><dd>{{ e.reviewed_by or 'Not yet' }}</dd>
+      </dl>
+    </div>
+    {% if e.type == 'theft' %}
+    <div class="note">Check before acting. Ask the customer politely at the counter. Never accuse anyone based on this alert alone.</div>
+    <div class="card">
+      <h2>What happened?</h2>
+      <div class="stack">
+        {% for value, label in (('checking', 'I am checking'), ('confirmed', 'Confirmed theft'), ('false_alarm', 'False alarm')) %}
+        <form method="post" action="{{ url_for('review', event_id=e._id|string) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="status" value="{{ value }}">
+          <button type="submit" class="btn-outline wide" {% if e.status == value %}aria-pressed="true"{% endif %}>{{ label }}</button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

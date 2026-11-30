@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Sign in · DokanEye{% endblock %}
+{% block content %}
+<div class="login">
+  <section class="login-about">
+    <h1>The shop's extra eye.</h1>
+    <p>Live alert when a product goes into a pocket instead of the basket, with a photo to check.</p>
+    <ul>
+      <li>Live video stays on this shop computer.</li>
+      <li>An alert means "please check", never "this person is a thief".</li>
+    </ul>
+  </section>
+  <form method="post" class="card login-form">
+    <h2>Sign in</h2>
+    <p class="muted">Shop owner account</p>
+    {% if error %}<div class="alert-box" role="alert">{{ error }}</div>{% endif %}
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button type="submit" class="btn">Sign in</button>
+  </form>
+</div>
+{% endblock %}

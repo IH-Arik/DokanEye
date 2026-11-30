@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}DokanEye{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="{{ url_for('live') }}" aria-label="DokanEye home">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#FCA311"/><circle cx="16" cy="16" r="7" fill="#14213D"/><circle cx="18.5" cy="13.5" r="2" fill="#fff"/></svg>
+      <span>DokanEye</span>
+    </a>
+    {% if user %}
+    <nav class="nav" aria-label="Main">
+      <a href="{{ url_for('live') }}" {% if request.endpoint == 'live' %}aria-current="page"{% endif %}>Live monitor</a>
+      <a href="{{ url_for('events') }}" {% if request.endpoint in ('events', 'event') %}aria-current="page"{% endif %}>Event log</a>
+    </nav>
+    <form method="post" action="{{ url_for('logout') }}" class="signout">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-ghost">{{ user }} · Sign out</button>
+    </form>
+    {% endif %}
+  </div>
+</header>
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

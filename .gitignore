@@ -24,3 +24,7 @@ Thumbs.db
 logs/
 data/queue.jsonl
 data/clips/
+
+# Office lock files
+~$*
+*.egg-info/
