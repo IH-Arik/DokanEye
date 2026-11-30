@@ -29,3 +29,6 @@ data/clips/
 ~$*
 *.egg-info/
 ai/data/
+
+# Video datasets (large, show real people) — never commit
+dataset/
