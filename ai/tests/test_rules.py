@@ -137,7 +137,7 @@ def test_detected_basket_counts_as_normal_without_a_fixed_zone():
     r = TheftRule(RuleConfig(shelf=SHELF))  # no fixed basket zone
     carried = Box(0.47, 0.60, 0.55, 0.72)  # basket hanging at the hip, overlapping the pocket area
     out = []
-    for i, pos in enumerate([AT_SHELF] * 3 + [(0.51, 0.58)] * 6):  # wrist drops just above the basket rim
+    for i, pos in enumerate([AT_SHELF] * 3 + [(0.51, 0.60)] * 6):  # wrist at the basket rim
         out += r.update(i / FPS, [person(pos)], baskets=[carried])
     assert [d.kind for d in out] == ["normal"]
 
@@ -147,4 +147,14 @@ def test_without_basket_the_same_motion_is_theft():
     out = []
     for i, pos in enumerate([AT_SHELF] * 3 + [(0.51, 0.58)] * 6):
         out += r.update(i / FPS, [person(pos)])
+    assert [d.kind for d in out] == ["theft"]
+
+
+def test_crate_below_the_hip_does_not_hide_a_pocket_theft():
+    # Found on the demo frame: a floor crate was detected as a "blue shopping basket" (0.75) just below the hip
+    r = TheftRule(RuleConfig(shelf=SHELF))
+    crate = Box(0.43, 0.62, 0.52, 0.79)
+    out = []
+    for i, pos in enumerate([AT_SHELF] * 3 + [IN_POCKET] * 6):
+        out += r.update(i / FPS, [person(pos)], baskets=[crate])
     assert [d.kind for d in out] == ["theft"]

@@ -50,3 +50,18 @@ Rule change: while the wrist stays in the pocket area, the hips may move at most
 | 2 (cereal shelf) | thefts at 1.9 s and 13.5 s | unchanged — at 13.5 s the hips barely move in those 5 frames (walking away from the camera looks small), so it may be the 9–10 s concealment detected late |
 
 Unit tests cover the walking case (no alert) and the standing case (alert).
+
+## 1 Dec — automatic basket detection (YOLO-World)
+
+Baskets are now found automatically with the open-vocabulary YOLO-World model (`yolov8s-worldv2.pt`, text prompts such as "red shopping basket"); the fixed `BASKET_ZONE` is optional. No training was needed.
+
+| Check | Result |
+|---|---|
+| Real basket in the demo frame | found, 0.84, IoU 0.88 with the hand-measured box |
+| Prompt choice | "plastic basket" found nothing useful; "red/blue/green shopping basket" works — prompts matter |
+| Cost | 18 ms per check on the GPU, run every 5th frame |
+| Video 1 (green plastic bag) | the bag was **not** taken for a basket; both thefts still caught ✅ |
+| Video 2 | no basket in view, results unchanged ✅ |
+| False basket | a green floor crate next to the legs was detected as "blue shopping basket" 0.75 |
+
+**Fix for the false basket:** the area a wrist must enter now reaches only 0.15 × basket height above the box (was 0.5), so a crate on the floor can no longer cover the hip and hide a pocket theft. A regression test reproduces the crate case.

@@ -24,7 +24,7 @@ Product-level items (phone app, SMS/email, roles, multi-shop) are in [REQUIREMEN
 | 1 | **Data flywheel** (foundation) | Store every alert clip with the owner's "Confirmed / False alarm" decision → a labelled dataset that grows by itself | Everything below trains and is measured on this |
 | 2 | **Pose-sequence model** | Small model (ST-GCN / LSTM) on 2–3 s of skeleton keypoints learns what concealment looks like, instead of hand-written thresholds. Skeleton only, no faces | Fewer false alarms; privacy-friendly |
 | 3 | **Vision-LLM second opinion** | On an alert, send 3–4 frames to a vision model: "is this person hiding an item?" | Filters false alarms. Costs money per alert and sends images out — must fit the privacy promise (opt-in, blur faces) |
-| 4 | **Local products and carried baskets** | Fine-tune the object detector on Bangladeshi products, bags and baskets | Better layer 3; basket zone can follow the basket |
+| 4 | **Local products and baskets** | Fine-tune on Bangladeshi products, bags and baskets. Baskets are already found by YOLO-World without training, but it also flags crates (0.75); a fine-tuned detector or "basket held by a hand" tracking would remove those | Better layer 3; fewer false baskets |
 | 5 | **Better tracking** | ReID tracker (BoT-SORT) keeps the same id through occlusion | Wrist state not lost when someone passes in front |
 | 6 | **Stand-still and timing refinements** | Learn `carry_seconds`, pocket frames and movement limits per shop from the flywheel data | Self-tuning per shop (REQUIREMENTS DET-6/REV-6) |
 | 7 | **Speed** | Export to ONNX / TensorRT, INT8 | 2–3× FPS; several cameras on one PC |

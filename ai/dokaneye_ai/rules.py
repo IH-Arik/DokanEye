@@ -126,8 +126,9 @@ class TheftRule:
 
     def update(self, ts: float, people: list[Person], baskets: Sequence[Box] = ()) -> list[Decision]:
         """`baskets`: basket boxes detected in this frame (frame fractions), on top of the fixed zone."""
-        # a hand dropping an item sits just above the basket rim, so reach up by half the basket height
-        self._baskets = [Box(b.x1, b.y1 - 0.5 * (b.y2 - b.y1), b.x2, b.y2) for b in baskets]
+        # A hand dropping an item reaches the rim, so allow a little above the box (0.15 × height). Not more:
+        # with 0.5 a crate on the floor (detected as a basket) reached up to the hip and hid a real theft.
+        self._baskets = [Box(b.x1, b.y1 - 0.15 * (b.y2 - b.y1), b.x2, b.y2) for b in baskets]
         decisions: list[Decision] = []
         for person in people:
             self._last_seen[person.track_id] = ts
