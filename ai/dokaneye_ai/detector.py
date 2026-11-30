@@ -59,6 +59,7 @@ class Detector:
         self._trails: dict[tuple[int, str], deque] = {}
         self._alert_until = 0.0
         self._baskets: list[Box] = []
+        self._shelves: list[Box] = []
         self.thread = threading.Thread(target=self._run_forever, name="detector", daemon=True)
 
     # public
@@ -87,13 +88,18 @@ class Detector:
                 time.sleep(2)
 
     def _loop(self) -> None:
-        from dokaneye_ai.pose import BasketDetector, ObjectDetector, PoseEstimator
+        from dokaneye_ai.pose import ObjectDetector, PoseEstimator, SceneDetector
 
         pose = PoseEstimator(self.s.pose_model, self.s.device)
         objects = ObjectDetector(self.s.object_model, self.s.device) if self.s.hand_check else None
-        baskets = (
-            BasketDetector(self.s.basket_model, self.s.basket_prompts, self.s.device)
-            if self.s.basket_detect
+        scene = (
+            SceneDetector(
+                self.s.scene_model,
+                self.s.basket_prompts if self.s.basket_detect else (),
+                self.s.shelf_prompts if self.s.shelf_detect else (),
+                self.s.device,
+            )
+            if self.s.basket_detect or self.s.shelf_detect
             else None
         )
         camera = Camera(self.s.camera_source)
@@ -111,11 +117,12 @@ class Detector:
                 if frame_no % self.s.process_every_n:
                     continue
                 people = pose.people(frame)
-                if baskets and frame_no % (self.s.basket_every_n * self.s.process_every_n) == 0:
-                    self._baskets = baskets.baskets(frame)  # baskets move slowly: every Nth frame is enough
+                if scene and (frame_no // self.s.process_every_n) % self.s.scene_every_n == 1:
+                    # shelves never move and baskets move slowly: every Nth frame is enough
+                    self._baskets, self._shelves = scene.detect(frame)
                 if objects and people:
                     self.hand.observe(now, people, objects.objects(frame, people))
-                for d in self.rule.update(now, people, self._baskets):
+                for d in self.rule.update(now, people, self._baskets, self._shelves):
                     checked = self.hand.adjust(d) if objects else d
                     if checked is None:
                         log.info("theft vetoed: phone in the %s hand", d.wrist)
@@ -195,7 +202,10 @@ class Detector:
             x, y = px(box.x1, box.y1)
             cv2.putText(out, label, (x + 6, y + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
 
-        rect(self.s.rule.shelf, BLUE, "SHELF")
+        if self.s.rule.shelf:
+            rect(self.s.rule.shelf, BLUE, "SHELF AREA")
+        for s in self._shelves:
+            rect(s, BLUE, "SHELF")
         if self.s.rule.basket:
             rect(self.s.rule.basket, AMBER, "BASKET ZONE")
         for b in self._baskets:

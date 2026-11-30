@@ -151,10 +151,37 @@ def test_without_basket_the_same_motion_is_theft():
 
 
 def test_crate_below_the_hip_does_not_hide_a_pocket_theft():
-    # Found on the demo frame: a floor crate was detected as a "blue shopping basket" (0.75) just below the hip
+    # Found on the demo frame: a floor crate was taken for a "blue shopping basket" (0.75) below the hip
     r = TheftRule(RuleConfig(shelf=SHELF))
     crate = Box(0.43, 0.62, 0.52, 0.79)
     out = []
     for i, pos in enumerate([AT_SHELF] * 3 + [IN_POCKET] * 6):
         out += r.update(i / FPS, [person(pos)], baskets=[crate])
     assert [d.kind for d in out] == ["theft"]
+
+
+BIG_SHELF = Box(
+    0.30, 0.00, 1.00, 1.00
+)  # detected shelf box that also covers the shopper (seen on the demo frame)
+
+
+def test_detected_shelf_works_without_a_fixed_area():
+    r = TheftRule(RuleConfig())
+    out = []
+    for i, pos in enumerate([AT_SHELF] * 3 + [IN_POCKET] * 5):
+        out += r.update(i / FPS, [person(pos)], shelves=[BIG_SHELF])
+    assert [d.kind for d in out] == ["theft"]
+
+
+def test_detected_shelf_over_the_body_does_not_count_as_reaching():
+    # the wrist never leaves the body, it only moves to the pocket: no shelf reach, no theft
+    r = TheftRule(RuleConfig())
+    out = []
+    for i, pos in enumerate([NEUTRAL] * 3 + [IN_POCKET] * 8):
+        out += r.update(i / FPS, [person(pos)], shelves=[BIG_SHELF])
+    assert out == []
+
+
+def test_no_shelf_at_all_means_no_alerts():
+    r = TheftRule(RuleConfig())
+    assert run(r, [AT_SHELF] * 3 + [IN_POCKET] * 6) == []

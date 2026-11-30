@@ -65,3 +65,16 @@ Baskets are now found automatically with the open-vocabulary YOLO-World model (`
 | False basket | a green floor crate next to the legs was detected as "blue shopping basket" 0.75 |
 
 **Fix for the false basket:** the area a wrist must enter now reaches only 0.15 × basket height above the box (was 0.5), so a crate on the floor can no longer cover the hip and hide a pocket theft. A regression test reproduces the crate case.
+
+## 1 Dec — automatic shelves (zero configuration)
+
+Shelves and fridges are now found by the same YOLO-World pass as baskets ("supermarket shelf", "store shelf with products", "refrigerator", "drinks fridge"). Because a detected shelf box often also covers the shopper, a wrist only counts as "at the shelf" when it is **inside a shelf box and reaching off the body** (outside the shoulders–hips box grown by 0.5 × body size). `SHELF_AREA` and `BASKET_ZONE` are now optional; both videos below ran with **no zones set at all**.
+
+Look-alikes are listed as their own classes ("plastic bag", "handbag", "plastic crate"); a basket box that overlaps a more confident look-alike is dropped. This fixed a green plastic shopping bag being taken for a basket (it turned the 37.5 s theft into "normal"). The prompt "green shopping basket" was removed for the same reason.
+
+| Video | Fixed zones (before) | Automatic, no config (now) |
+|---|---|---|
+| 1 — bag concealment | thefts at 22.0 s and 37.3 s | thefts at **14.9 s** (an earlier concealment the fixed shelf area missed) and **37.5 s** ✅; 22.0 s falls in the 10 s per-person cooldown after 14.9 s |
+| 2 — cereal shelf | **0 alerts** with default zones; 1.9 s and 13.5 s only after hand-placing the shelf on the left | **1.9 s** and **13.1 s** with no setup ✅ |
+
+Unit tests cover: detected shelf without a fixed area, a shelf box over the shopper's body (no reach, no alert), no shelf at all (no alerts), and the bag/basket overlap measure.

@@ -42,7 +42,7 @@ Needs Python 3.11+ and a camera (webcam index, stream URL or video file).
 ```bash
 python -m venv .venv && .venv/Scripts/activate      # Linux/macOS: source .venv/bin/activate
 pip install -r ai/requirements.txt && pip install -e ai
-cp ai/.env.example ai/.env        # set SHELF_AREA / BASKET_ZONE for your camera view
+cp ai/.env.example ai/.env        # works as is: shelves and baskets are detected automatically
 cd ai
 python -m dokaneye_ai --source path/to/video.mp4    # or omit --source to use CAMERA_SOURCE
 ```
@@ -66,7 +66,7 @@ Full deployment notes (env vars, ports, auto-start, cloud plan): [DEPLOY.md](DEP
 | `http://<phone-ip>:8080/video` | Android phone with an IP-camera app on the same Wi-Fi |
 | `data/clips/pocket_1.mp4` | A recorded clip (loops) |
 
-Adjust `SHELF_AREA` and `BASKET_ZONE` in `ai/.env` (fractions of the frame, `x1,y1,x2,y2`) to match the camera view.
+Shelves and shopping baskets are found automatically (YOLO-World), so no zones are needed. `SHELF_AREA` / `BASKET_ZONE` in `ai/.env` (fractions of the frame, `x1,y1,x2,y2`) are optional extras for a fixed camera.
 
 ## Check the detection
 

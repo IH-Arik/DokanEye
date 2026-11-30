@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 from dokaneye_ai.hand_check import DetectedObject
-from dokaneye_ai.rules import Box, Keypoint, Person
+from dokaneye_ai.rules import Box, Keypoint, Person, iou
 
 log = logging.getLogger(__name__)
 
@@ -120,25 +120,59 @@ class ObjectDetector:
         return out
 
 
-class BasketDetector:
-    """Open-vocabulary YOLO-World: finds shopping baskets anywhere in the frame, no training needed.
+class SceneDetector:
+    """Open-vocabulary YOLO-World, one pass per check: shopping baskets and shelves, no training needed.
 
-    Tested on the demo frame: "red shopping basket" 0.86 with IoU 0.88 on the real basket (small model).
+    Tested: "red shopping basket" 0.84 (IoU 0.88) on the demo frame; shelves/fridges found on the demo frame
+    and both public CCTV videos (0.28-0.59), including the left-side shelf a fixed area had missed.
     """
 
+    # Look-alikes listed as their own classes so YOLO-World can say "this is a bag, not a basket".
+    # Tested: a green plastic shopping bag came out as "handbag" 0.63 over "blue shopping basket" 0.56.
+    DISTRACTORS = ("plastic bag", "handbag", "plastic crate")
+
     def __init__(
-        self, model_path: str, prompts: tuple[str, ...], device: str = "auto", min_conf: float = 0.3
-    ):
+        self,
+        model_path: str,
+        basket_prompts: tuple[str, ...],
+        shelf_prompts: tuple[str, ...],
+        device: str = "auto",
+        basket_conf: float = 0.3,
+        shelf_conf: float = 0.2,
+    ) -> None:
         from ultralytics import YOLOWorld
 
         self.device = pick_device(device)
         self.model = YOLOWorld(model_path)
-        self.model.set_classes(list(prompts))
-        self.min_conf = min_conf
+        n_basket, n_shelf = len(basket_prompts), len(shelf_prompts)
+        self.basket_ids = set(range(n_basket))
+        self.shelf_ids = set(range(n_basket, n_basket + n_shelf))
+        distractors = self.DISTRACTORS if basket_prompts else ()
+        self.model.set_classes([*basket_prompts, *shelf_prompts, *distractors])
+        self.basket_conf, self.shelf_conf = basket_conf, shelf_conf
         self.model.predict(np.zeros((640, 640, 3), dtype=np.uint8), device=self.device, verbose=False)
-        log.info("basket model %s ready on %s (%d prompts)", model_path, self.device, len(prompts))
+        log.info("scene model %s ready on %s", model_path, self.device)
 
-    def baskets(self, frame: np.ndarray) -> list[Box]:
+    def detect(self, frame: np.ndarray) -> tuple[list[Box], list[Box]]:
+        """(baskets, shelves) in frame fractions; a basket that a bag/crate box explains better is dropped."""
         h, w = frame.shape[:2]
-        result = self.model.predict(frame, device=self.device, conf=self.min_conf, verbose=False)[0]
-        return [Box(x1 / w, y1 / h, x2 / w, y2 / h) for x1, y1, x2, y2 in result.boxes.xyxy.cpu().tolist()]
+        conf = min(self.basket_conf, self.shelf_conf)
+        result = self.model.predict(frame, device=self.device, conf=conf, verbose=False)[0]
+        baskets, shelves, lookalikes = [], [], []
+        for (x1, y1, x2, y2), cls, c in zip(
+            result.boxes.xyxy.cpu().tolist(),
+            result.boxes.cls.cpu().tolist(),
+            result.boxes.conf.cpu().tolist(),
+            strict=True,
+        ):
+            box = Box(max(0.0, x1 / w), max(0.0, y1 / h), min(1.0, x2 / w), min(1.0, y2 / h))
+            if int(cls) in self.basket_ids:
+                if c >= self.basket_conf:
+                    baskets.append((box, c))
+            elif int(cls) in self.shelf_ids:
+                if c >= self.shelf_conf:
+                    shelves.append(box)
+            else:
+                lookalikes.append((box, c))
+        kept = [b for b, c in baskets if not any(iou(b, o) >= 0.5 and oc >= c for o, oc in lookalikes)]
+        return kept, shelves

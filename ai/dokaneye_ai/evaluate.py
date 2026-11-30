@@ -14,7 +14,7 @@ import cv2
 
 from dokaneye_ai.config import load_settings
 from dokaneye_ai.hand_check import HandCheck
-from dokaneye_ai.pose import BasketDetector, ObjectDetector, PoseEstimator
+from dokaneye_ai.pose import ObjectDetector, PoseEstimator, SceneDetector
 from dokaneye_ai.rules import RuleConfig, TheftRule
 
 EXPECTED = {"pocket": "theft", "basket": "normal", "other": "none"}
@@ -42,8 +42,8 @@ def run_clip(
     pose: PoseEstimator,
     rule_config: RuleConfig,
     objects: ObjectDetector | None = None,
-    baskets: BasketDetector | None = None,
-    basket_every_n: int = 5,
+    scene: SceneDetector | None = None,
+    scene_every_n: int = 5,
 ) -> ClipResult:
     rule = TheftRule(rule_config)
     hand = HandCheck(window_seconds=rule_config.carry_seconds + 2)
@@ -51,6 +51,7 @@ def run_clip(
     clip_fps = cap.get(cv2.CAP_PROP_FPS) or 30
     first: tuple[str, float] | None = None
     seen_baskets: list = []
+    seen_shelves: list = []
     frames, start = 0, time.perf_counter()
     while True:
         ok, frame = cap.read()
@@ -59,11 +60,11 @@ def run_clip(
         ts = frames / clip_fps  # clip time, so results do not depend on machine speed
         frames += 1
         people = pose.people(frame)
-        if baskets and frames % basket_every_n == 1:
-            seen_baskets = baskets.baskets(frame)
+        if scene and frames % scene_every_n == 1:
+            seen_baskets, seen_shelves = scene.detect(frame)
         if objects and people:
             hand.observe(ts, people, objects.objects(frame, people))
-        for d in rule.update(ts, people, seen_baskets):
+        for d in rule.update(ts, people, seen_baskets, seen_shelves):
             checked = hand.adjust(d) if objects else d
             if checked:
                 first = first or (checked.kind, checked.confidence)
@@ -77,15 +78,20 @@ def evaluate(folder: Path) -> list[ClipResult]:
     settings = load_settings()
     pose = PoseEstimator(settings.pose_model, settings.device)
     objects = ObjectDetector(settings.object_model, settings.device) if settings.hand_check else None
-    baskets = (
-        BasketDetector(settings.basket_model, settings.basket_prompts, settings.device)
-        if settings.basket_detect
+    scene = (
+        SceneDetector(
+            settings.scene_model,
+            settings.basket_prompts if settings.basket_detect else (),
+            settings.shelf_prompts if settings.shelf_detect else (),
+            settings.device,
+        )
+        if settings.basket_detect or settings.shelf_detect
         else None
     )
     clips = sorted(
         p for p in folder.glob("*") if p.suffix.lower() in (".mp4", ".avi", ".mov") and expected_for(p)
     )
-    return [run_clip(p, pose, settings.rule, objects, baskets, settings.basket_every_n) for p in clips]
+    return [run_clip(p, pose, settings.rule, objects, scene, settings.scene_every_n) for p in clips]
 
 
 def main(argv: list[str]) -> int:

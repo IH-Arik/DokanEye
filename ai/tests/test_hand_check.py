@@ -50,3 +50,12 @@ def test_old_observations_expire():
     hc.observe(0.0, [person()], [obj("cell phone")])
     hc.observe(5.0, [person()], [obj("bottle")])
     assert hc.adjust(THEFT) == THEFT  # the phone was 5 s ago, outside the window
+
+
+def test_iou_for_bag_vs_basket_suppression():
+    from dokaneye_ai.rules import iou
+
+    a = Box(0.0, 0.0, 0.2, 0.2)
+    assert iou(a, a) == 1.0
+    assert iou(a, Box(0.5, 0.5, 0.6, 0.6)) == 0.0
+    assert round(iou(a, Box(0.1, 0.0, 0.3, 0.2)), 2) == 0.33
