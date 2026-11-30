@@ -19,3 +19,8 @@ snapshots/
 Thumbs.db
 .vscode/
 .idea/
+
+# Runtime output
+logs/
+data/queue.jsonl
+data/clips/
