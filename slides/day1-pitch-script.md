@@ -42,7 +42,6 @@ For this challenge, I build the small version: one camera, one person at a time.
 Before writing any code, I designed the screens with Claude Design.
 On the left is the counter screen: the live camera, the person, the hand path, and a red banner the moment it happens.
 On the right is the owner's phone — the same alert, **in Bangla**, with the photo, even when the app is closed.
-If the phone has no internet, an SMS goes out instead.
 Then the owner checks and decides with one tap: confirmed theft, or false alarm.
 One important rule: an alert means **"please check"** — DokanEye never calls anyone a thief.
 
