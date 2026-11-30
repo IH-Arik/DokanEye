@@ -25,6 +25,8 @@ jobs:
         run: pytest -q
       - name: Tests (AI service)
         run: pip install --no-deps -e ai && cd ai && pytest -q
+      - name: Tests (backend)
+        run: pip install -r backend/requirements.txt && pip install --no-deps -e backend && cd backend && pytest -q
 
   frontend:
     runs-on: ubuntu-latest

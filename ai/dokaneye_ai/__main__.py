@@ -46,7 +46,7 @@ def main(argv: list[str]) -> int:
     sink = Sink(settings.data_dir, settings.backend_url, settings.service_token)
     detector = Detector(settings, sink)
     detector.start()
-    log.info("events → %s", settings.backend_url or settings.data_dir / "events.jsonl")
+    log.info("events -> %s", settings.backend_url or settings.data_dir / "events.jsonl")
     if args.no_server:
         detector.thread.join()
         return 0
