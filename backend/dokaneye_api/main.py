@@ -34,6 +34,7 @@ log = logging.getLogger("dokaneye_api")
 SESSION_COOKIE, CSRF_COOKIE = "session", "csrf_token"
 SNAPSHOT_NAME = re.compile(r"^[a-f0-9]{24}\.jpg$")
 MAX_SNAPSHOT_BYTES = 5 * 1024 * 1024
+MAX_VIDEO_BYTES = 300 * 1024 * 1024  # same limit as the AI service
 
 
 # request bodies
@@ -69,6 +70,8 @@ class LiveStatus(BaseModel):
     people: int = Field(ge=0, le=1000)
     camera: str = Field(max_length=40)
     shelf: str = Field(max_length=40)
+    source: Literal["camera", "video"] = "camera"
+    video: str | None = Field(default=None, max_length=80)
 
 
 def iso(v: Any) -> str | None:
@@ -290,6 +293,32 @@ def create_app(settings: Settings, repo: Repo, hub: LiveHub | None = None) -> Fa
         return StreamingResponse(
             relay(), media_type=resp.headers.get("content-type", "multipart/x-mixed-replace")
         )
+
+    # test video: the owner uploads a file, the AI plays it instead of the camera
+    ai_base = settings.ai_stream_url.rsplit("/stream", 1)[0]
+    ai_auth = {"Authorization": f"Bearer {settings.ai_service_token}"}
+
+    async def ai_source(method: str, **kwargs: Any) -> JSONResponse:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, write=300.0)) as client:
+                resp = await client.request(method, f"{ai_base}/source", **kwargs)
+        except httpx.HTTPError:
+            raise HTTPException(503, "AI service unavailable") from None
+        return JSONResponse(resp.json(), status_code=resp.status_code)
+
+    @app.post("/api/source/video", dependencies=[Depends(csrf)])
+    async def play_video(
+        request: Request, _: User, x_filename: Annotated[str, Header(max_length=200)] = "video.mp4"
+    ) -> JSONResponse:
+        size = int(request.headers.get("content-length") or 0)
+        if not 0 < size <= MAX_VIDEO_BYTES:
+            raise HTTPException(413, "Video must be under 300 MB")
+        headers = {**ai_auth, "Content-Length": str(size), "X-Filename": x_filename}
+        return await ai_source("POST", content=request.stream(), headers=headers)
+
+    @app.delete("/api/source/video", dependencies=[Depends(csrf)])
+    async def stop_video(_: User) -> JSONResponse:
+        return await ai_source("DELETE", headers=ai_auth)
 
     # internal (AI service)
     @app.post("/api/internal/events", status_code=201, dependencies=[Depends(ai_token)])

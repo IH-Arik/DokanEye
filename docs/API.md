@@ -59,6 +59,8 @@ interface DokanEvent {
 | GET | `/api/status` | `LiveStatus` |
 | WS | `/api/ws` | messages `{type: "status", data: LiveStatus}` and `{type: "event", data: DokanEvent}` |
 | GET | `/api/stream` | `multipart/x-mixed-replace` MJPEG with the AI overlay |
+| POST | `/api/source/video` | body = the video file (≤ 300 MB, `.mp4/.avi/.mov/.mkv/.webm`), header `X-Filename`, CSRF → `200 {video}` · `400` unreadable · `413` too big · `503` AI offline. The AI plays it (looping) instead of the camera |
+| DELETE | `/api/source/video` | CSRF → `200 {video: null}`: back to the camera |
 
 ```ts
 interface LiveStatus {
@@ -70,6 +72,8 @@ interface LiveStatus {
   people: number;
   camera: string;        // "Cam 1"
   shelf: string;         // "Shelf B"
+  source: "camera" | "video";  // "video" while an uploaded test video plays
+  video: string | null;  // its file name
 }
 ```
 
@@ -81,6 +85,8 @@ Header `Authorization: Bearer <AI_SERVICE_TOKEN>` (shared secret from `.env`). N
 |---|---|---|---|
 | POST | `/api/internal/events` | event fields (no `id`) + `snapshot_b64` (JPEG, theft only) | `201 {id}` |
 | POST | `/api/internal/status` | `LiveStatus` | `204` |
+
+The AI service's own server (`127.0.0.1:8100`, backend only) also takes `POST /source` (video body, `X-Filename`) and `DELETE /source` with the same Bearer token.
 
 ## Health
 

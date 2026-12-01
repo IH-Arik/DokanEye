@@ -23,6 +23,8 @@ class LiveHub:
             "people": 0,
             "camera": camera,
             "shelf": shelf,
+            "source": "camera",
+            "video": None,
         }
         self._updated = 0.0
         self._offline_sent = True

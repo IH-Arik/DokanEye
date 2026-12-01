@@ -182,3 +182,22 @@ def test_stream_unavailable_when_ai_down(client):
 
 def test_health(client):
     assert client.get("/api/healthz").json() == {"ok": True, "mongo": True, "ai": False}
+
+
+def test_play_video_needs_login_csrf_and_size_limit(client):
+    assert client.post("/api/source/video", content=b"x").status_code == 403  # anonymous: blocked
+    login(client)
+    assert client.post("/api/source/video", content=b"x").status_code == 403  # no CSRF header
+    assert post(client, "/api/source/video", content=b"").status_code == 413  # empty body
+
+
+def test_play_video_reports_ai_offline(client):
+    login(client)
+    r = client.post(
+        "/api/source/video",
+        content=b"video-bytes",
+        headers={"X-CSRF-Token": client.cookies.get("csrf_token"), "X-Filename": "a.mp4"},
+    )
+    assert r.status_code == 503
+    r = client.delete("/api/source/video", headers={"X-CSRF-Token": client.cookies.get("csrf_token")})
+    assert r.status_code == 503
