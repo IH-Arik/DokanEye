@@ -1,3 +1,6 @@
+# Dev:  docker compose up -d                 -> MongoDB only (backend and frontend run from source)
+# Prod: docker compose --profile prod up -d  -> MongoDB + backend + Nginx web on WEB_PORT (default 8080)
+# The AI service runs on the host (it needs the camera and GPU); see DEPLOY.md.
 services:
   mongo:
     image: mongo:7.0
@@ -10,5 +13,31 @@ services:
     volumes:
       - mongo-data:/data/db
 
+  backend:
+    profiles: ["prod"]
+    build: ./backend
+    restart: unless-stopped
+    depends_on: [mongo]
+    env_file: .env
+    environment:
+      # shortcut: user/password are put into the URI as-is; keep them URL-safe (letters, digits, - _)
+      MONGO_URI: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/dokaneye?authSource=admin
+      AI_STREAM_URL: ${AI_STREAM_URL_DOCKER:-http://host.docker.internal:8100/stream}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # reach the AI service on the host (Linux too)
+    ports:
+      - "127.0.0.1:8000:8000"  # the host AI service posts events here
+    volumes:
+      - snapshots:/data/snapshots
+
+  web:
+    profiles: ["prod"]
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
 volumes:
   mongo-data:
+  snapshots:
