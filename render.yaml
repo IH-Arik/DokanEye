@@ -1,0 +1,32 @@
+# Render Blueprint: the DokanEye backend (FastAPI) on the free plan.
+# MongoDB comes from MongoDB Atlas (free M0); the AI service runs on a Hugging Face Space. See DEPLOY.md.
+services:
+  - type: web
+    name: dokaneye-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/healthz
+    buildFilter:
+      paths: ["backend/**"]
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: OWNER_USERNAME
+        value: owner
+      - key: OWNER_PASSWORD # 10+ chars
+        sync: false
+      - key: MONGO_URI # mongodb+srv://USER:PASS@CLUSTER.mongodb.net/dokaneye?retryWrites=true&w=majority
+        sync: false
+      - key: AI_SERVICE_TOKEN # 32+ chars, the same value as the AI Space secret
+        sync: false
+      - key: AI_STREAM_URL # https://<hf-user>-dokaneye-ai.hf.space/stream
+        sync: false
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: TZ_OFFSET_HOURS
+        value: "6"

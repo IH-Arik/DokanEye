@@ -48,6 +48,40 @@ Random secrets: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
 **Linux note:** the backend container reaches the AI stream at `host.docker.internal:8100`. On Docker Desktop this reaches the host's `127.0.0.1`. On Linux, set `AI_HOST=172.17.0.1` in `ai/.env` (the Docker bridge, not the public network) or set `AI_STREAM_URL_DOCKER` in `.env`.
 
+## Cloud demo (free tiers): Vercel + Render + Hugging Face + MongoDB Atlas
+
+For a public demo without the shop PC. The AI has no camera here: play a video from the Live page.
+
+| Part | Host | Config |
+|---|---|---|
+| Web app | Vercel | `frontend/vercel.json` (`/api` rewritten to the backend, so cookies stay same-origin) |
+| Backend | Render free, Docker | `render.yaml` (Blueprint) |
+| Database | MongoDB Atlas free M0 | `MONGO_URI` |
+| AI service | Hugging Face Docker Space (2 vCPU, 16 GB) | `ai/Dockerfile`, `ai/README.md` header |
+
+Measured: the AI needs about 0.6 GB RAM for pose only and 1.8 GB for the full pipeline, so it does not fit
+Render's free 512 MB. On 2 CPUs it runs at about 6–7 FPS and caught the theft in the test video.
+
+1. **Token:** `python -c "import secrets; print(secrets.token_urlsafe(48))"` → the same `AI_SERVICE_TOKEN` for Render and the Space.
+2. **Atlas:** create a free M0 cluster and a database user; Network Access → allow `0.0.0.0/0` (Render free has no
+   fixed IP); copy the `mongodb+srv://…` URI and put `/dokaneye` before the `?`.
+3. **Render:** New → Blueprint → this repo. Fill `OWNER_PASSWORD`, `MONGO_URI`, `AI_SERVICE_TOKEN` and `AI_STREAM_URL`
+   (`https://<hf-user>-dokaneye-ai.hf.space/stream`, known after step 4). Check `https://<service>.onrender.com/api/healthz`.
+4. **Hugging Face:** New Space `dokaneye-ai`, SDK **Docker**, public. Settings → Secrets: `BACKEND_URL=https://<service>.onrender.com`
+   and `AI_SERVICE_TOKEN`. Push the `ai/` folder as the Space repo (HF access token with write rights as the password):
+
+   ```bash
+   git remote add hf https://huggingface.co/spaces/<hf-user>/dokaneye-ai
+   git push hf $(git subtree split --prefix ai main):main --force   # the new Space only has a placeholder commit
+   ```
+
+   The build takes about 10 minutes (CPU torch + models). Then `https://<hf-user>-dokaneye-ai.hf.space/healthz`.
+5. **Vercel:** set the Render URL in `frontend/vercel.json`, push; Vercel redeploys.
+
+Limits of the free demo: Vercel does not proxy WebSockets, so the page polls `/api/status` every second;
+snapshots live on Render's temporary disk and are lost on redeploy; the Space is public, so its `/stream` and
+`/status` are viewable by anyone (play only demo videos there); `/source` needs the token.
+
 ## Development run (everything from source)
 
 ```bash
