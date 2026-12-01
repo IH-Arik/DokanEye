@@ -38,3 +38,8 @@ One entry per roadblock.
 - **Roadblock:** With no camera attached the web page said "AI service offline" instead of "Camera offline", and switching to an uploaded video took up to 10 s.
 - **I tried:** Reading the AI log: the camera retry backed off to 10 s and the loop sent no status meanwhile, so the backend's 5 s heartbeat timed out.
 - **I fixed it by:** Capping the camera backoff at 3 s and sending status every second while the camera is offline. The page now shows "Camera offline" and a video switch happens within 3 s.
+
+### 2 Dec — The AI did not fit on any free cloud plan
+- **Roadblock:** The plan was backend and AI on Render's free plan. Measured on CPU, the AI needs 0.6 GB RAM for pose alone and 1.8 GB for the full pipeline; Render free has 512 MB. The Hugging Face Docker Space I prepared turned out to be paid on my account.
+- **I tried:** Measuring memory per model, building and testing `ai/Dockerfile` with 2 CPUs (6.7 FPS, theft detected), then Render and Hugging Face.
+- **I fixed it by:** Keeping the AI on the shop PC and putting only the web app (Vercel), backend (Render) and database (Atlas) in the cloud. A Cloudflare tunnel lets the backend reach the AI's live stream. This also keeps the promise that live video stays in the shop.

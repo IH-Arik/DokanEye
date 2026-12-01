@@ -48,39 +48,45 @@ Random secrets: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
 **Linux note:** the backend container reaches the AI stream at `host.docker.internal:8100`. On Docker Desktop this reaches the host's `127.0.0.1`. On Linux, set `AI_HOST=172.17.0.1` in `ai/.env` (the Docker bridge, not the public network) or set `AI_STREAM_URL_DOCKER` in `.env`.
 
-## Cloud demo (free tiers): Vercel + Render + Hugging Face + MongoDB Atlas
+## Cloud demo (what is deployed now)
 
-For a public demo without the shop PC. The AI has no camera here: play a video from the Live page.
-
-| Part | Host | Config |
+| Part | Where | Config |
 |---|---|---|
-| Web app | Vercel | `frontend/vercel.json` (`/api` rewritten to the backend, so cookies stay same-origin) |
-| Backend | Render free, Docker | `render.yaml` (Blueprint) |
-| Database | MongoDB Atlas free M0 | `MONGO_URI` |
-| AI service | Hugging Face Docker Space (2 vCPU, 16 GB) | `ai/Dockerfile`, `ai/README.md` header |
+| Web app | Vercel | `frontend/vercel.json`: builds the Vue app and rewrites `/api` to the backend, so cookies stay same-origin |
+| Backend | Render free, Docker, Singapore: `https://dokaneye-api.onrender.com` | `render.yaml` (Blueprint) |
+| Database | MongoDB Atlas free M0 | `MONGO_URI` on Render |
+| AI service | The shop PC (for the demo: the developer's laptop, GPU) | `ai/.env` or env vars |
+| AI → internet | Cloudflare quick tunnel (`https://<random>.trycloudflare.com`) | `AI_STREAM_URL` on Render |
 
-Measured: the AI needs about 0.6 GB RAM for pose only and 1.8 GB for the full pipeline, so it does not fit
-Render's free 512 MB. On 2 CPUs it runs at about 6–7 FPS and caught the theft in the test video.
+Why the AI is not in the cloud: it needs about 0.6 GB RAM for pose only and 1.8 GB for the full pipeline
+(measured), more than Render's free 512 MB; Hugging Face Docker Spaces and CPU Spaces are paid on this account.
+It also matches the product: live video stays in the shop. `ai/Dockerfile` is ready for a paid host
+(tested with 2 CPUs: about 6.7 FPS, theft detected in the test video).
 
-1. **Token:** `python -c "import secrets; print(secrets.token_urlsafe(48))"` → the same `AI_SERVICE_TOKEN` for Render and the Space.
-2. **Atlas:** create a free M0 cluster and a database user; Network Access → allow `0.0.0.0/0` (Render free has no
-   fixed IP); copy the `mongodb+srv://…` URI and put `/dokaneye` before the `?`.
-3. **Render:** New → Blueprint → this repo. Fill `OWNER_PASSWORD`, `MONGO_URI`, `AI_SERVICE_TOKEN` and `AI_STREAM_URL`
-   (`https://<hf-user>-dokaneye-ai.hf.space/stream`, known after step 4). Check `https://<service>.onrender.com/api/healthz`.
-4. **Hugging Face:** New Space `dokaneye-ai`, SDK **Docker**, public. Settings → Secrets: `BACKEND_URL=https://<service>.onrender.com`
-   and `AI_SERVICE_TOKEN`. Push the `ai/` folder as the Space repo (HF access token with write rights as the password):
+Steps:
+
+1. **Token:** `python -c "import secrets; print(secrets.token_urlsafe(48))"`: the same `AI_SERVICE_TOKEN` on Render and for the AI.
+2. **Atlas:** free M0 cluster and a database user; Network Access → add `0.0.0.0/0` (Render free has no fixed IP);
+   copy the `mongodb+srv://…` URI and put `/dokaneye` before the `?`.
+3. **Render:** New → Blueprint → this repo. Fill `OWNER_PASSWORD`, `MONGO_URI`, `AI_SERVICE_TOKEN`, `AI_STREAM_URL`.
+   Check `https://<service>.onrender.com/api/healthz` → `{"ok": true, "mongo": true, ...}`.
+4. **AI on the shop PC**, sending to Render (env vars override `ai/.env` for this run):
 
    ```bash
-   git remote add hf https://huggingface.co/spaces/<hf-user>/dokaneye-ai
-   git push hf $(git subtree split --prefix ai main):main --force   # the new Space only has a placeholder commit
+   cd ai
+   BACKEND_URL=https://<service>.onrender.com AI_SERVICE_TOKEN=<token> python -m dokaneye_ai --source demo.mp4
+   cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8100      # second terminal; prints the tunnel URL
    ```
 
-   The build takes about 10 minutes (CPU torch + models). Then `https://<hf-user>-dokaneye-ai.hf.space/healthz`.
-5. **Vercel:** set the Render URL in `frontend/vercel.json`, push; Vercel redeploys.
+   Set Render's `AI_STREAM_URL` to `<tunnel URL>/stream` (Render restarts). Health shows `"ai": true`.
+5. **Vercel:** New Project → this repo → Root Directory `frontend` → Deploy.
 
-Limits of the free demo: Vercel does not proxy WebSockets, so the page polls `/api/status` every second;
-snapshots live on Render's temporary disk and are lost on redeploy; the Space is public, so its `/stream` and
-`/status` are viewable by anyone (play only demo videos there); `/source` needs the token.
+Limits of the free demo:
+- The site works only while the PC runs the AI and the tunnel.
+- A quick tunnel gets a new URL every start, so update `AI_STREAM_URL` after a restart. A named Cloudflare tunnel keeps one URL.
+- Vercel does not proxy WebSockets, so the page polls `/api/status` every second.
+- Snapshots live on Render's temporary disk and are lost on redeploy.
+- Anyone with the tunnel URL can watch `/stream` (play only demo videos there); `/source` needs the token.
 
 ## Development run (everything from source)
 

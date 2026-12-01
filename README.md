@@ -27,6 +27,13 @@ Camera ─► YOLO-pose (wrists, hips) ─► theft rule ─► alert + snapshot
 
 Live video never leaves the shop computer.
 
+## Live demo
+
+- Web app: see the submission email for the link and the owner login.
+- Backend health: https://dokaneye-api.onrender.com/api/healthz
+- The AI runs on the shop PC (here: the developer's laptop) and reaches the cloud backend through a Cloudflare
+  tunnel, so live video stays local. How it is deployed: [DEPLOY.md](DEPLOY.md#cloud-demo-what-is-deployed-now).
+
 ## Repo layout
 
 | Folder | What | Status |
@@ -49,6 +56,14 @@ python -m dokaneye_ai --source path/to/video.mp4    # or omit --source to use CA
 
 - Live view with the overlay: http://127.0.0.1:8100/stream · status: `/status` · health: `/healthz`
 - Without a backend (`BACKEND_URL` empty) events go to `ai/data/events.jsonl` and snapshots to `ai/data/snapshots/`.
+
+## Run everything with Docker
+
+```bash
+cp .env.example .env              # fill in the secrets
+docker compose --profile prod up -d --build     # MongoDB + backend + web on http://127.0.0.1:8080
+cd ai && python -m dokaneye_ai    # AI on the host (camera, GPU); BACKEND_URL=http://127.0.0.1:8000 in ai/.env
+```
 
 ## Run the frontend (demo data)
 
