@@ -52,7 +52,7 @@ def main(argv: list[str]) -> int:
         return 0
     from dokaneye_ai.server import make_server
 
-    server = make_server(detector, settings.ai_host, settings.ai_port)
+    server = make_server(detector, settings.ai_host, settings.ai_port, settings.service_token)
     log.info("stream on http://%s:%d/stream", settings.ai_host, settings.ai_port)
     try:
         server.serve_forever()

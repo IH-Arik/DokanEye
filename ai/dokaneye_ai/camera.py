@@ -1,33 +1,65 @@
-"""Camera source that reconnects with backoff instead of crashing."""
+"""Camera source: webcam, IP stream, single video file, or a folder of videos played in random order."""
 
 from __future__ import annotations
 
 import logging
+import random
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
 
 log = logging.getLogger(__name__)
+VIDEO_EXTS = {".mp4", ".avi", ".mkv", ".mov"}
+STREAM_PREFIXES = ("http://", "https://", "rtsp://")
 
 
 class Camera:
-    def __init__(self, source: int | str, max_backoff: float = 10.0) -> None:
+    # short max backoff: the detector loop must keep sending status (backend marks the AI offline after 5 s)
+    def __init__(self, source: int | str, max_backoff: float = 3.0) -> None:
         self.source = source
         self.max_backoff = max_backoff
-        self.is_file = isinstance(source, str)
+        is_stream = isinstance(source, str) and source.lower().startswith(STREAM_PREFIXES)
+        path = Path(source) if isinstance(source, str) and not is_stream else None
+        self._playlist = (
+            sorted(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in VIDEO_EXTS)
+            if path and path.is_dir()
+            else []
+        )
+        self._queue: list[Path] = []
+        self.is_file = isinstance(source, str) and not is_stream
+        self.current_clip: str | None = None
+        self._clip_changed = False
         self._cap: cv2.VideoCapture | None = None
         self._backoff = 0.5
         self._start = 0.0  # files: wall time of frame 0 and frame count, to play at real speed
         self._frames = 0
 
+    def pop_clip_changed(self) -> bool:
+        """True once right after switching to a new clip in a folder playlist."""
+        changed, self._clip_changed = self._clip_changed, False
+        return changed
+
+    def _next_source(self) -> int | str:
+        if not self._playlist:
+            return self.source
+        if not self._queue:
+            self._queue = list(self._playlist)
+            random.shuffle(self._queue)
+        nxt = self._queue.pop()
+        self.current_clip = nxt.name
+        self._clip_changed = True
+        return str(nxt)
+
     def _open(self) -> bool:
+        target = self._next_source()
         # DirectShow opens Windows webcams much faster than the default backend
-        backend = cv2.CAP_DSHOW if isinstance(self.source, int) and hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
-        self._cap = cv2.VideoCapture(self.source, backend)
+        backend = cv2.CAP_DSHOW if isinstance(target, int) and hasattr(cv2, "CAP_DSHOW") else cv2.CAP_ANY
+        self._cap = cv2.VideoCapture(target, backend)
         ok = self._cap.isOpened()
         if ok:
-            log.info("camera %s opened", self.source)
+            log.info("camera %s opened", target)
             self._backoff = 0.5
             self._start, self._frames = time.time(), 0
         return ok
@@ -55,7 +87,10 @@ class Camera:
         ok, frame = self._cap.read()
         if ok:
             return frame
-        if self.is_file:  # loop test videos so the demo keeps running
+        if self._playlist:  # advance to next random video in the folder
+            self.release()
+            return None
+        if self.is_file:  # loop single test videos so the demo keeps running
             self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
             self._start, self._frames = time.time(), 0
             return None

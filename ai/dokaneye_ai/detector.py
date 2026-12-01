@@ -15,19 +15,11 @@ import numpy as np
 from dokaneye_ai.camera import Camera
 from dokaneye_ai.config import Settings
 from dokaneye_ai.hand_check import HandCheck
-from dokaneye_ai.rules import Box, Decision, Person, TheftRule, confidence_level, pocket_areas
+from dokaneye_ai.overlay import render_overlay
+from dokaneye_ai.rules import Box, Decision, Person, TheftRule, confidence_level
 from dokaneye_ai.sink import Sink
 
 log = logging.getLogger(__name__)
-
-AMBER, BLUE, RED, GREEN, WHITE, GREY = (
-    (17, 163, 252),
-    (255, 178, 127),
-    (90, 77, 255),
-    (160, 208, 63),
-    (255, 255, 255),
-    (200, 200, 200),
-)
 ALERT_SECONDS = 8
 
 
@@ -43,6 +35,8 @@ class Status:
     people: int = 0
     camera: str = ""
     shelf: str = ""
+    source: str = "camera"  # camera | video (an uploaded test video is playing)
+    video: str | None = None  # file name of that video
 
 
 class Detector:
@@ -60,6 +54,7 @@ class Detector:
         self._alert_until = 0.0
         self._baskets: list[Box] = []
         self._shelves: list[Box] = []
+        self._next_source: tuple[int | str, str | None] | None = None  # set by switch_source()
         self.thread = threading.Thread(target=self._run_forever, name="detector", daemon=True)
 
     # public
@@ -68,6 +63,10 @@ class Detector:
 
     def stop(self) -> None:
         self._stop.set()
+
+    def switch_source(self, source: int | str | None = None, video_name: str | None = None) -> None:
+        """Play a video file instead of the camera (None = back to the configured camera)."""
+        self._next_source = (self.s.camera_source if source is None else source, video_name)
 
     def latest_jpeg(self) -> bytes | None:
         with self._lock:
@@ -106,13 +105,36 @@ class Detector:
         frame_no, fps_t, fps_n, last_push, last_replay = 0, time.time(), 0, 0.0, 0.0
         try:
             while not self._stop.is_set():
+                if self._next_source is not None:
+                    source, video = self._next_source
+                    self._next_source = None
+                    camera.release()
+                    camera = Camera(source)
+                    self.rule, self.hand = TheftRule(self.s.rule), HandCheck(self.s.rule.carry_seconds + 2)
+                    self._trails.clear()
+                    self._baskets, self._shelves, frame_no = [], [], 0
+                    self._set(
+                        state="starting",
+                        message="Switching source…",
+                        source="video" if video else "camera",
+                        video=video,
+                    )
+                    log.info("source -> %s", video or source)
                 frame = camera.read()
                 now = time.time()
                 if frame is None:
                     if now - self.last_frame_at > 3 and self.status.state != "camera_offline":
                         self._set(state="camera_offline", message="Camera offline — check the cable")
+                    if now - last_push >= 1:  # keep the backend's heartbeat alive while offline
                         self.sink.status(self.status_dict())
+                        last_push = now
                     continue
+                if camera.pop_clip_changed():
+                    self.rule = TheftRule(self.s.rule)
+                    self.hand = HandCheck(window_seconds=self.s.rule.carry_seconds + 2)
+                    self._trails.clear()
+                    self._baskets, self._shelves = [], []
+                    frame_no = 0
                 frame_no += 1
                 if frame_no % self.s.process_every_n:
                     continue
@@ -142,6 +164,8 @@ class Detector:
             camera.release()
 
     def _set(self, **fields) -> None:
+        fields.setdefault("source", self.status.source)
+        fields.setdefault("video", self.status.video)
         self.status = Status(
             camera=self.s.camera_name, shelf=self.s.shelf_name, fps=self.status.fps, **fields
         )
@@ -174,7 +198,9 @@ class Detector:
         self.sink.status(self.status_dict())
 
     def _publish(self, frame: np.ndarray, people: list[Person], now: float) -> None:
-        out = self._overlay(frame, people)
+        out = render_overlay(
+            frame, people, self.s.rule, self._shelves, self._baskets, self._trails, self.status.state
+        )
         ok, jpg = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, 80])
         if ok:
             with self._lock:
@@ -184,50 +210,3 @@ class Detector:
             self.status.people = len(people)
         else:
             self._set(state="watching", message="Watching", people=len(people))
-
-    def _overlay(self, frame: np.ndarray, people: list[Person]) -> np.ndarray:
-        out = frame.copy()
-        h, w = out.shape[:2]
-        live_ids = {p.track_id for p in people}
-        for key in [k for k in self._trails if k[0] not in live_ids]:
-            del self._trails[key]  # people who left the view
-
-        def px(x: float, y: float) -> tuple[int, int]:
-            return int(x * w), int(y * h)
-
-        def rect(box: Box, color: tuple[int, int, int], label: str) -> None:
-            cv2.rectangle(out, px(box.x1, box.y1), px(box.x2, box.y2), color, 2)
-            x, y = px(box.x1, box.y1)
-            cv2.putText(out, label, (x + 6, y + 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
-
-        if self.s.rule.shelf:
-            rect(self.s.rule.shelf, BLUE, "SHELF AREA")
-        for s in self._shelves:
-            rect(s, BLUE, "SHELF")
-        if self.s.rule.basket:
-            rect(self.s.rule.basket, AMBER, "BASKET ZONE")
-        for b in self._baskets:
-            rect(b, AMBER, "BASKET")
-        for p in people:
-            for area in pocket_areas(p.keypoints, self.s.rule.min_conf):
-                cv2.rectangle(out, px(area.x1, area.y1), px(area.x2, area.y2), GREY, 1)
-            for side in ("left", "right"):
-                kp = p.keypoints.get(f"{side[0]}_wrist")
-                trail = self._trails.setdefault((p.track_id, side), deque(maxlen=20))
-                if kp and kp.conf >= self.s.rule.min_conf:
-                    trail.append(px(kp.x, kp.y))
-                for a, b in zip(trail, list(trail)[1:], strict=False):
-                    cv2.line(out, a, b, AMBER, 2)
-                if trail:
-                    cv2.circle(out, trail[-1], 7, WHITE, -1)
-                    cv2.circle(out, trail[-1], 7, BLUE, 2)
-            for name in ("l_hip", "r_hip"):
-                kp = p.keypoints[name]
-                if kp.conf >= self.s.rule.min_conf:
-                    cv2.circle(out, px(kp.x, kp.y), 5, BLUE, -1)
-        banner = {"theft": (RED, "THEFT ALERT - check the customer"), "normal": (GREEN, "NORMAL - in basket")}
-        if self.status.state in banner:
-            color, text = banner[self.status.state]
-            cv2.rectangle(out, (0, 0), (w, 40), color, -1)
-            cv2.putText(out, text, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8, WHITE, 2)
-        return out
