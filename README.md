@@ -29,7 +29,8 @@ Live video never leaves the shop computer.
 
 ## Live demo
 
-- Web app: see the submission email for the link and the owner login.
+- Web app: https://dokan-eye.vercel.app (owner login in the submission email)
+- Live AI testing needs the AI running on the developer's laptop: ask the developer to start it.
 - Backend health: https://dokaneye-api.onrender.com/api/healthz
 - The AI runs on the shop PC (here: the developer's laptop) and reaches the cloud backend through a Cloudflare
   tunnel, so live video stays local. How it is deployed: [DEPLOY.md](DEPLOY.md#cloud-demo-what-is-deployed-now).
