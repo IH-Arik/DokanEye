@@ -7,7 +7,6 @@ venv/
 .ruff_cache/
 
 # Secrets
-.env
 
 # Runtime data
 *.pt
@@ -17,7 +16,6 @@ snapshots/
 # OS / editor
 .DS_Store
 Thumbs.db
-.vscode/
 .idea/
 
 # Runtime output
@@ -33,3 +31,5 @@ ai/data/
 # Video datasets (large, show real people) — never commit
 dataset/
 dataset*/
+config.bat
+node_modules
