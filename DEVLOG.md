@@ -33,3 +33,8 @@ One entry per roadblock.
 - **Roadblock:** Layer 3 ("what is in the hand") found nothing near the wrist: in a wide CCTV frame a bottle in the hand is only about 15 pixels. `yolo11n` saw only "person"; the bigger `yolo11s` found a "refrigerator" at 0.11.
 - **I tried:** Lowering the confidence threshold to 0.05 and switching to the larger model — neither found the bottle.
 - **I fixed it by:** Cropping a square around each wrist, zooming it to 640 px and running the detector on all crops in one batch. It then found "bottle 0.73" in the right hand, costs about 20 ms per frame on the GPU, and a phone in the hand now vetoes the alert.
+
+### 2 Dec — "AI service offline" although the AI was running
+- **Roadblock:** With no camera attached the web page said "AI service offline" instead of "Camera offline", and switching to an uploaded video took up to 10 s.
+- **I tried:** Reading the AI log: the camera retry backed off to 10 s and the loop sent no status meanwhile, so the backend's 5 s heartbeat timed out.
+- **I fixed it by:** Capping the camera backoff at 3 s and sending status every second while the camera is offline. The page now shows "Camera offline" and a video switch happens within 3 s.

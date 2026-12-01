@@ -32,8 +32,8 @@ Live video never leaves the shop computer.
 | Folder | What | Status |
 |---|---|---|
 | `ai/` | Python service: camera → YOLO-pose → theft rule → events, MJPEG stream on `127.0.0.1:8100` | ✅ |
-| `frontend/` | Vue 3 + TypeScript web app (runs on mock data until the backend is connected) | ✅ |
-| `backend/` | FastAPI: login, events API, WebSocket, MongoDB ([docs/API.md](docs/API.md)) | in progress |
+| `backend/` | FastAPI: login, events API, WebSocket, stream proxy, MongoDB ([docs/API.md](docs/API.md)) | ✅ |
+| `frontend/` | Vue 3 + TypeScript web app (connects to backend, or mock mode via `VITE_API_MODE=mock`) | ✅ |
 
 ## Run the AI service
 
@@ -84,9 +84,10 @@ It prints each clip's expected and detected result, confidence and FPS; the pyte
 pip install -r requirements-dev.txt
 git config core.hooksPath scripts/hooks   # safety check before every commit and push
 ruff check . && ruff format --check .
-pytest                       # repo scripts
-cd ai && pytest              # AI service
-cd frontend && npm run build # type-check + build
+pytest                                   # repo scripts
+cd ai && pytest                          # AI service
+cd backend && pytest                     # FastAPI backend
+cd frontend && npm test && npm run build # frontend tests + type-check + build
 ```
 
 | Path | What |

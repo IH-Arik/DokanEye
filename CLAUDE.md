@@ -9,20 +9,23 @@ Spec: `REQUIREMENTS.md`. Plan: `PLAN.md`.
 
 ## Stack
 
-- Python 3.11+
-- `ultralytics` YOLO-pose (wrists and hips), OpenCV
-- Flask (web UI), MongoDB via `pymongo` (events; local Docker in v0.1, same code on AWS later)
-- `pytest` (tests), `ruff` (lint + format)
+- Python 3.11+ (`ai/` service + FastAPI `backend/`)
+- `ultralytics` YOLO-pose (wrists and hips), YOLO (wrist-crop objects), YOLO-World (shelves and baskets), OpenCV
+- FastAPI + MongoDB via async `pymongo` (`backend/`; local Docker in v0.1, same code on AWS later)
+- Vue 3 + TypeScript + Vite (`frontend/`, served by Nginx in Docker)
+- `pytest` + `node --test` (tests), `ruff` (lint + format)
 
 ## Folders
 
 ```
-src/dokaneye/   app code
-tests/          pytest tests
+ai/             Python detection service (camera → YOLO → theft rule → events + MJPEG stream)
+backend/        FastAPI API (auth, events, WebSocket, stream proxy, MongoDB)
+frontend/       Vue 3 + TypeScript web app (counter monitor, event log, review flow)
+tests/          root repo-safety tests (plus ai/tests/, backend/tests/, frontend/tests/)
 data/demo/      demo events (seed data)
 prompts/        prompts the developer reuses
 slides/         pitch and demo slides
-docs/           screenshots and extra docs
+docs/           screenshots, API contract, detection results and extra docs
 ```
 
 ## How to run
