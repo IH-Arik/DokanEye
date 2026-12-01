@@ -44,6 +44,9 @@ export interface LiveStatus {
   people: number;
   camera: string;
   shelf: string;
+  /** "video" while an uploaded test video plays instead of the camera. */
+  source?: "camera" | "video";
+  video?: string | null;
 }
 
 export interface User {
@@ -73,6 +76,10 @@ export interface Api {
   today(): Promise<TodayStats>;
   status(): Promise<LiveStatus>;
   streamUrl(): string;
+  /** Play a video file instead of the camera (for testing and demos). */
+  playVideo(file: File): Promise<{ video: string }>;
+  /** Go back to the live camera. */
+  stopVideo(): Promise<void>;
   /** Subscribe to live updates; returns an unsubscribe function. */
   subscribe(onStatus: (s: LiveStatus) => void, onEvent: (e: DokanEvent) => void): () => void;
 }

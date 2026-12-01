@@ -238,4 +238,27 @@ code {
   padding: 2px 6px;
   border-radius: 4px;
 }
+
+@media (max-width: 720px) {
+  .form-side {
+    order: -1;
+    padding: 24px 16px;
+  }
+  .form {
+    padding: 24px 20px;
+  }
+  .about {
+    padding: 28px 20px;
+    gap: 20px;
+  }
+  .brand {
+    font-size: 22px;
+  }
+  .pitch h1 {
+    font-size: 28px;
+  }
+  .pitch p {
+    font-size: 15px;
+  }
+}
 </style>

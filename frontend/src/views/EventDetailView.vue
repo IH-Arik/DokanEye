@@ -7,17 +7,26 @@ import { dayLabel, time } from "../composables/format";
 
 const props = defineProps<{ id: string }>();
 const e = ref<DokanEvent | null>(null);
+const loading = ref(false);
 const missing = ref(false);
+const busy = ref(false);
+const error = ref("");
 const saved = ref(false);
 
 watch(
   () => props.id,
   async (id) => {
+    loading.value = true;
     missing.value = false;
+    error.value = "";
+    saved.value = false;
     try {
       e.value = await api.event(id);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) missing.value = true;
+      else error.value = "Could not load this event. Try reloading.";
+    } finally {
+      loading.value = false;
     }
   },
   { immediate: true },
@@ -30,9 +39,18 @@ const DECISIONS: [ReviewStatus, string][] = [
 ];
 
 async function decide(status: ReviewStatus) {
-  if (!e.value) return;
-  e.value = await api.review(e.value.id, status);
-  saved.value = true;
+  if (!e.value || busy.value) return;
+  busy.value = true;
+  error.value = "";
+  saved.value = false;
+  try {
+    e.value = await api.review(e.value.id, status);
+    saved.value = true;
+  } catch {
+    error.value = "Could not save your decision. Try again.";
+  } finally {
+    busy.value = false;
+  }
 }
 </script>
 
@@ -44,7 +62,10 @@ async function decide(status: ReviewStatus) {
       Back to event log
     </RouterLink>
 
-    <div v-if="missing" class="card">This event does not exist.</div>
+    <p v-if="error" role="alert" class="error-bar">{{ error }}</p>
+
+    <div v-if="loading && !e" class="card muted">Loading event…</div>
+    <div v-else-if="missing" class="card">This event does not exist.</div>
 
     <div v-else-if="e" class="detail">
       <section aria-label="Snapshot" class="left">
@@ -99,9 +120,10 @@ async function decide(status: ReviewStatus) {
                 class="decision"
                 :class="{ on: e.status === value, red: value === 'confirmed' }"
                 :aria-pressed="e.status === value"
+                :disabled="busy"
                 @click="decide(value)"
               >
-                {{ label }}
+                {{ busy ? "Saving…" : label }}
               </button>
             </div>
             <p v-if="saved" role="status" class="saved">Saved. Thank you for checking.</p>
@@ -289,5 +311,32 @@ async function decide(status: ReviewStatus) {
   font-size: 13px;
   font-weight: 600;
   color: var(--green-ink);
+}
+.error-bar {
+  background: var(--red-bg);
+  color: var(--red-ink);
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 0;
+  font-size: 14px;
+}
+.decision:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+@media (max-width: 680px) {
+  .detail {
+    gap: 16px;
+  }
+  .title-row h1 {
+    font-size: 20px;
+  }
+  .snap-tag {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    font-size: 11px;
+  }
 }
 </style>

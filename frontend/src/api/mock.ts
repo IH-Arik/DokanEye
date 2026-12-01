@@ -169,6 +169,16 @@ export const mockApi: Api = {
     return delay(status);
   },
   streamUrl: () => SNAPSHOT,
+  async playVideo(file: File) {
+    requireUser();
+    publish({ ...status, source: "video", video: file.name });
+    return delay({ video: file.name });
+  },
+  async stopVideo() {
+    requireUser();
+    publish({ ...status, source: "camera", video: null });
+    await delay(null);
+  },
   subscribe(onStatus, onEvent) {
     statusListeners.add(onStatus);
     eventListeners.add(onEvent);

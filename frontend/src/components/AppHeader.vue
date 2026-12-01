@@ -113,4 +113,37 @@ async function logout() {
   border-radius: 8px;
   min-height: 44px;
 }
+
+@media (max-width: 680px) {
+  .top-row {
+    padding: 10px 14px;
+    gap: 8px 12px;
+  }
+  .brand {
+    font-size: 19px;
+    gap: 8px;
+  }
+  .nav {
+    order: 3;
+    width: 100%;
+  }
+  .nav a {
+    flex: 1;
+    text-align: center;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .right {
+    gap: 8px;
+    margin-left: auto;
+  }
+  .cam {
+    font-size: 12px;
+  }
+  .signout {
+    font-size: 12px;
+    padding: 6px 10px;
+    min-height: 36px;
+  }
+}
 </style>

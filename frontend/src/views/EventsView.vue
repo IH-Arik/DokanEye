@@ -5,6 +5,7 @@ import { api, type EventFilter, type EventList } from "../api";
 import AppHeader from "../components/AppHeader.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { confidenceText, dayLabel, time } from "../composables/format";
+import { useLive } from "../composables/useLive";
 
 const FILTERS: [EventFilter, string][] = [
   ["all", "All"],
@@ -15,6 +16,8 @@ const FILTERS: [EventFilter, string][] = [
 const route = useRoute();
 const router = useRouter();
 const data = ref<EventList | null>(null);
+const loading = ref(false);
+const busyId = ref<string | null>(null);
 const error = ref("");
 
 const current = computed<EventFilter>(() => {
@@ -22,19 +25,32 @@ const current = computed<EventFilter>(() => {
   return (FILTERS.some(([k]) => k === f) ? f : "all") as EventFilter;
 });
 
-async function load() {
+async function load(silent = false) {
   error.value = "";
+  if (!silent) loading.value = true;
   try {
     data.value = await api.events(current.value);
   } catch {
     error.value = "Could not load events.";
+  } finally {
+    loading.value = false;
   }
 }
-watch(current, load, { immediate: true });
+watch(current, () => load(), { immediate: true });
+useLive(() => load(true));
 
 async function markFalse(id: string) {
-  await api.review(id, "false_alarm");
-  load();
+  if (busyId.value) return;
+  busyId.value = id;
+  error.value = "";
+  try {
+    await api.review(id, "false_alarm");
+    await load(true);
+  } catch {
+    error.value = "Could not update event. Try again.";
+  } finally {
+    busyId.value = null;
+  }
 }
 </script>
 
@@ -91,10 +107,21 @@ async function markFalse(id: string) {
             <td class="num">{{ confidenceText(e) }}</td>
             <td class="actions">
               <RouterLink :to="{ name: 'event', params: { id: e.id } }" class="open">Open</RouterLink>
-              <button v-if="e.type === 'theft' && (e.status === 'new' || e.status === 'checking')" type="button" class="mark" @click="markFalse(e.id)">Mark false alarm</button>
+              <button
+                v-if="e.type === 'theft' && (e.status === 'new' || e.status === 'checking')"
+                type="button"
+                class="mark"
+                :disabled="busyId === e.id"
+                @click="markFalse(e.id)"
+              >
+                {{ busyId === e.id ? "Saving…" : "Mark false alarm" }}
+              </button>
             </td>
           </tr>
-          <tr v-if="data && !data.items.length">
+          <tr v-if="loading && !data">
+            <td colspan="7" class="muted">Loading events…</td>
+          </tr>
+          <tr v-else-if="data && !data.items.length">
             <td colspan="7" class="muted">No events here yet.</td>
           </tr>
         </tbody>
@@ -243,5 +270,100 @@ td {
 .foot {
   margin: 0;
   font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .events {
+    padding-top: 16px;
+    gap: 14px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  .chip {
+    font-size: 13px;
+    padding: 8px 12px;
+    min-height: 40px;
+  }
+  .table-box {
+    background: transparent;
+    border: 0;
+    overflow: visible;
+  }
+  table {
+    min-width: 0;
+  }
+  thead {
+    display: none;
+  }
+  tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  tbody tr {
+    display: grid;
+    grid-template-columns: 72px 1fr auto;
+    gap: 6px 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px;
+  }
+  td {
+    padding: 0;
+    border: 0;
+  }
+  td:first-child {
+    padding-left: 0;
+    grid-row: 1 / 3;
+    align-self: start;
+  }
+  td:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  td:nth-child(5) {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    align-self: start;
+  }
+  td:nth-child(3) {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    font-weight: 600;
+  }
+  td:nth-child(4) {
+    grid-column: 1 / 3;
+    grid-row: 3;
+    font-size: 13px;
+  }
+  td:nth-child(6) {
+    grid-column: 3;
+    grid-row: 3;
+    justify-self: end;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  td.actions {
+    grid-column: 1 / 4;
+    grid-row: 4;
+    display: flex;
+    gap: 8px;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--line-soft);
+    text-align: left;
+  }
+  .open,
+  .mark {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+  }
+  td[colspan] {
+    grid-column: 1 / 4;
+    padding: 12px 4px;
+  }
 }
 </style>

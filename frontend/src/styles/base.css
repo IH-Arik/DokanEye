@@ -96,3 +96,12 @@ button {
   font-family: var(--font-display);
   font-weight: 700;
 }
+
+@media (max-width: 680px) {
+  .page {
+    padding: 16px 14px;
+  }
+  .card {
+    padding: 14px;
+  }
+}

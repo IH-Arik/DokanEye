@@ -31,6 +31,16 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
+async function sendVideo(method: "POST" | "DELETE", file?: File): Promise<{ video: string }> {
+  const headers: Record<string, string> = { Accept: "application/json", "X-CSRF-Token": csrfToken() };
+  // header values must be plain ASCII; the name is only shown back to the owner
+  if (file) headers["X-Filename"] = file.name.replace(/[^ -~]/g, "_");
+  const res = await fetch("/api/source/video", { method, headers, credentials: "same-origin", body: file });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, (data as { detail?: string }).detail ?? res.statusText, data);
+  return data as { video: string };
+}
+
 const POLL_MS = 1000;
 
 export const httpApi: Api = {
@@ -53,6 +63,10 @@ export const httpApi: Api = {
   today: () => request<TodayStats>("GET", "/api/stats/today"),
   status: () => request<LiveStatus>("GET", "/api/status"),
   streamUrl: () => "/api/stream",
+  playVideo: (file: File) => sendVideo("POST", file),
+  stopVideo: async () => {
+    await sendVideo("DELETE");
+  },
   subscribe(onStatus, onEvent) {
     // WebSocket first; if it drops, poll /api/status until it reconnects.
     let ws: WebSocket | null = null;
@@ -72,11 +86,16 @@ export const httpApi: Api = {
         poll = undefined;
       };
       ws.onmessage = (msg) => {
-        const m = JSON.parse(msg.data) as { type: string; data: unknown };
-        if (m.type === "status") onStatus(m.data as LiveStatus);
-        if (m.type === "event") onEvent(m.data as DokanEvent);
+        try {
+          const m = JSON.parse(msg.data) as { type: string; data: unknown };
+          if (m.type === "status") onStatus(m.data as LiveStatus);
+          if (m.type === "event") onEvent(m.data as DokanEvent);
+        } catch {
+          // Ignore malformed frames instead of breaking the live stream.
+        }
       };
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
+        if (closed || ev.code === 4401) return;
         startPolling();
         retry = window.setTimeout(connect, 3000);
       };

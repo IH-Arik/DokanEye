@@ -5,24 +5,45 @@ import { simulate } from "../api/mock";
 import AppHeader from "../components/AppHeader.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { shortTime, time } from "../composables/format";
+import { useAlertSound } from "../composables/useAlertSound";
 import { useLive } from "../composables/useLive";
 
 const today = ref<TodayStats>({ normal: 0, theft: 0, false_alarm: 0 });
 const recent = ref<DokanEvent[]>([]);
 const acked = ref<string | null>(null);
+const busy = ref(false);
+const error = ref("");
+const streamError = ref(false);
+const streamKey = ref(0);
+const videoBusy = ref(false);
+const videoInput = ref<HTMLInputElement | null>(null);
 const isMock = api.mode === "mock";
+const { muted, toggleMute, playAlertBeep } = useAlertSound();
 
 async function refresh() {
-  [today.value, recent.value] = await Promise.all([
-    api.today(),
-    api.events("theft", 3).then((r) => r.items),
-  ]);
+  try {
+    [today.value, recent.value] = await Promise.all([
+      api.today(),
+      api.events("theft", 3).then((r) => r.items),
+    ]);
+    error.value = "";
+  } catch {
+    error.value = "Could not load latest stats. Check your connection.";
+  }
 }
 
-const { status } = useLive(() => refresh());
+const { status } = useLive((ev) => {
+  if (ev.type === "theft" && ev.status === "new") playAlertBeep();
+  refresh();
+});
 onMounted(refresh);
 
 const state = computed(() => status.value?.state ?? "starting");
+const streamSrc = computed(() => {
+  const base = api.streamUrl();
+  if (isMock || !streamKey.value) return base;
+  return `${base}${base.includes("?") ? "&" : "?"}t=${streamKey.value}`;
+});
 const meta = computed(() => {
   const s = status.value;
   return s ? `${s.camera} · ${s.shelf}${s.at ? " · " + time(s.at) : ""}` : "";
@@ -31,12 +52,58 @@ const lastPath = computed(() =>
   state.value === "theft" ? "shelf → pocket" : state.value === "normal" ? "shelf → basket" : "—",
 );
 
+function retryStream() {
+  streamError.value = false;
+  streamKey.value += 1;
+}
+
+const playingVideo = computed(() => status.value?.source === "video");
+
+async function playVideo(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = ""; // picking the same file again should work too
+  if (!file || videoBusy.value) return;
+  videoBusy.value = true;
+  error.value = "";
+  try {
+    await api.playVideo(file);
+    retryStream();
+  } catch (e) {
+    error.value = e instanceof Error && e.message ? e.message : "Could not play this video.";
+  } finally {
+    videoBusy.value = false;
+  }
+}
+
+async function backToCamera() {
+  if (videoBusy.value) return;
+  videoBusy.value = true;
+  error.value = "";
+  try {
+    await api.stopVideo();
+    retryStream();
+  } catch {
+    error.value = "Could not switch back to the camera. Try again.";
+  } finally {
+    videoBusy.value = false;
+  }
+}
+
 async function checking() {
   const id = status.value?.event_id;
-  if (!id) return;
-  await api.review(id, "checking");
-  acked.value = id;
-  refresh();
+  if (!id || busy.value) return;
+  busy.value = true;
+  error.value = "";
+  try {
+    await api.review(id, "checking");
+    acked.value = id;
+    await refresh();
+  } catch {
+    error.value = "Could not save acknowledgement. Try again.";
+  } finally {
+    busy.value = false;
+  }
 }
 </script>
 
@@ -54,7 +121,9 @@ async function checking() {
         </div>
         <div class="banner-actions">
           <RouterLink v-if="status?.event_id" class="btn-outline-light" :to="{ name: 'event', params: { id: status.event_id } }">View snapshot</RouterLink>
-          <button v-if="acked !== status?.event_id" type="button" class="btn-white" @click="checking">I am checking</button>
+          <button v-if="acked !== status?.event_id" type="button" class="btn-white" :disabled="busy" @click="checking">
+            {{ busy ? "Saving…" : "I am checking" }}
+          </button>
           <span v-else class="acked">Staff notified</span>
         </div>
       </div>
@@ -76,8 +145,19 @@ async function checking() {
         </div>
       </div>
 
-      <div class="feed">
-        <img :src="api.streamUrl()" alt="Live shop camera with the shelf area, basket zone and hand path drawn on top" />
+      <p v-if="error" role="alert" class="error-bar">{{ error }}</p>
+
+      <div class="feed" :class="{ 'feed-theft': state === 'theft', 'feed-normal': state === 'normal' }">
+        <img
+          v-if="!streamError"
+          :src="streamSrc"
+          alt="Live shop camera with the shelf area, basket zone and hand path drawn on top"
+          @error="streamError = true"
+        />
+        <div v-else class="stream-down">
+          <p>Camera stream unavailable.</p>
+          <button type="button" class="btn-white" @click="retryStream">Reconnect stream</button>
+        </div>
         <template v-if="isMock">
           <div class="shade"></div>
           <div class="zone basket"><span>BASKET ZONE</span></div>
@@ -90,17 +170,41 @@ async function checking() {
           <div v-if="state === 'theft'" class="item item-theft"><span>bottle · lost at pocket</span></div>
           <div v-if="state === 'normal'" class="item item-normal"><span>bottle · in basket</span></div>
         </template>
-        <span class="rec"><span class="rec-dot"></span>REC · {{ status?.camera?.toUpperCase() ?? "CAM" }}</span>
+        <span v-if="playingVideo" class="rec">VIDEO · {{ status?.video }}</span>
+        <span v-else class="rec"><span class="rec-dot"></span>REC · {{ status?.camera?.toUpperCase() ?? "CAM" }}</span>
+      </div>
+
+      <div class="source-bar">
+        <p class="muted source-text">
+          {{ playingVideo ? `Playing a video file: ${status?.video}. Detection runs on it like a live camera.` : "Test detection on a recorded video instead of the camera." }}
+        </p>
+        <input ref="videoInput" type="file" accept="video/mp4,video/x-msvideo,video/quicktime,video/x-matroska,video/webm,.mp4,.avi,.mov,.mkv,.webm" class="visually-hidden" tabindex="-1" aria-hidden="true" @change="playVideo" />
+        <div class="source-actions">
+          <button type="button" class="sound-btn" :disabled="videoBusy" @click="videoInput?.click()">
+            {{ videoBusy ? "Uploading…" : playingVideo ? "Play another video" : "Play a video file" }}
+          </button>
+          <button v-if="playingVideo" type="button" class="sound-btn" :disabled="videoBusy" @click="backToCamera">Back to camera</button>
+        </div>
       </div>
 
       <div v-if="isMock" class="demo-bar">
         <div class="muted demo-text">Demo: simulate what the customer does with the product.</div>
-        <div role="group" aria-label="Simulate customer action" class="demo-buttons">
-          <button type="button" :class="state === 'normal' ? 'seg on' : 'seg'" :aria-pressed="state === 'normal'" @click="simulate('normal')">Put in basket</button>
-          <button type="button" :class="state === 'theft' ? 'seg on' : 'seg'" :aria-pressed="state === 'theft'" @click="simulate('theft')">Put in pocket</button>
+        <div class="demo-controls">
+          <div role="group" aria-label="Simulate customer action" class="demo-buttons">
+            <button type="button" :class="state === 'normal' ? 'seg on' : 'seg'" :aria-pressed="state === 'normal'" @click="simulate('normal')">Put in basket</button>
+            <button type="button" :class="state === 'theft' ? 'seg on' : 'seg'" :aria-pressed="state === 'theft'" @click="simulate('theft')">Put in pocket</button>
+          </div>
+          <button type="button" class="sound-btn" :aria-pressed="!muted" @click="toggleMute">
+            {{ muted ? "Sound off" : "Sound on" }}
+          </button>
         </div>
       </div>
-      <p v-else class="muted legend">Blue: shelf area · Amber: basket zone · Line: the hand's path · Grey: pocket areas.</p>
+      <div v-else class="legend-row">
+        <p class="muted legend">Blue: shelf area · Amber: basket zone · Line: the hand's path · Grey: pocket areas.</p>
+        <button type="button" class="sound-btn" :aria-pressed="!muted" @click="toggleMute">
+          {{ muted ? "Sound off" : "Sound on" }}
+        </button>
+      </div>
     </section>
 
     <aside aria-label="Status and recent alerts" class="side">
@@ -178,12 +282,16 @@ async function checking() {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
 }
 .banner-theft {
   background: var(--red);
+  box-shadow: 0 6px 20px rgba(193, 18, 31, 0.28);
+  animation: alert-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .banner-normal {
   background: var(--green);
+  animation: alert-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .banner-watching {
   background: var(--ink);
@@ -245,6 +353,16 @@ async function checking() {
   background: var(--ink-deep);
   border-radius: 14px;
   overflow: hidden;
+  border: 2px solid transparent;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.feed-theft {
+  border-color: #ff4d5a;
+  box-shadow: 0 0 0 4px rgba(255, 77, 90, 0.2);
+}
+.feed-normal {
+  border-color: #3fd0a0;
+  box-shadow: 0 0 0 4px rgba(63, 208, 160, 0.16);
 }
 .feed > img {
   position: absolute;
@@ -311,14 +429,17 @@ async function checking() {
 .kp.wrist {
   background: #7fb2ff;
   border-color: #fff;
+  box-shadow: 0 0 0 4px rgba(127, 178, 255, 0.32);
+  animation: kp-pulse 2s ease-in-out infinite;
 }
 .tag {
   position: absolute;
   font-size: 11px;
   font-weight: 600;
   color: #fff;
-  background: rgba(11, 20, 38, 0.7);
-  padding: 2px 6px;
+  background: rgba(11, 20, 38, 0.78);
+  backdrop-filter: blur(4px);
+  padding: 2px 7px;
   border-radius: 4px;
 }
 .item-theft {
@@ -326,8 +447,10 @@ async function checking() {
   top: 56%;
   width: 3.6%;
   height: 9%;
-  border: 3px solid #ff4d5a;
-  background: rgba(255, 77, 90, 0.15);
+  border: 2px solid #ff4d5a;
+  background: rgba(255, 77, 90, 0.16);
+  box-shadow: 0 0 12px rgba(255, 77, 90, 0.45);
+  animation: box-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .item-theft span {
   bottom: -24px;
@@ -340,8 +463,10 @@ async function checking() {
   top: 73%;
   width: 4%;
   height: 8%;
-  border: 3px solid #3fd0a0;
-  background: rgba(63, 208, 160, 0.15);
+  border: 2px solid #3fd0a0;
+  background: rgba(63, 208, 160, 0.16);
+  box-shadow: 0 0 12px rgba(63, 208, 160, 0.35);
+  animation: box-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .item-normal span {
   bottom: -24px;
@@ -356,7 +481,8 @@ async function checking() {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(11, 20, 38, 0.75);
+  background: rgba(11, 20, 38, 0.78);
+  backdrop-filter: blur(6px);
   color: #fff;
   font-size: 12px;
   font-weight: 600;
@@ -368,6 +494,65 @@ async function checking() {
   height: 8px;
   border-radius: 50%;
   background: #ff4d5a;
+  animation: rec-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes kp-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(127, 178, 255, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(127, 178, 255, 0.08);
+  }
+}
+
+@keyframes alert-in {
+  from {
+    opacity: 0.75;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes box-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner,
+  .banner-theft,
+  .banner-normal,
+  .feed,
+  .kp.wrist,
+  .item-theft,
+  .item-normal,
+  .rec-dot {
+    animation: none;
+    transition: none;
+  }
 }
 
 /* demo bar */
@@ -507,5 +692,101 @@ async function checking() {
 .recent-meta {
   font-size: 12px;
   color: var(--muted);
+}
+.error-bar {
+  background: var(--red-bg);
+  color: var(--red-ink);
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 0;
+  font-size: 14px;
+}
+.stream-down {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--on-ink-muted);
+  font-size: 15px;
+}
+.stream-down p {
+  margin: 0;
+}
+.demo-controls,
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.source-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.source-text {
+  margin: 0;
+  font-size: 13px;
+  flex: 1 1 260px;
+  overflow-wrap: anywhere;
+}
+.source-actions {
+  display: flex;
+  gap: 8px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.sound-btn {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 12px;
+  min-height: 40px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+@media (max-width: 680px) {
+  .live {
+    gap: 16px;
+  }
+  .banner {
+    padding: 12px 14px;
+  }
+  .banner-actions {
+    width: 100%;
+  }
+  .banner-actions > * {
+    flex: 1;
+    text-align: center;
+    justify-content: center;
+  }
+  .num {
+    font-size: 22px;
+  }
+  .stat {
+    padding: 10px;
+  }
 }
 </style>
